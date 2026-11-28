@@ -86,6 +86,26 @@ def pick_precision(requested: str, cpu: bool) -> str:
     return "fp32"
 
 
+def expand_kv_heads_for_sdpa() -> None:
+    """Make transformers repeat the key/value heads before SDPA instead of passing ``enable_gqa``.
+
+    Qwen2.5 has 14 query heads and 2 key/value heads. Without a padding mask,
+    transformers asks SDPA for grouped-query attention, which on a T4 (no
+    flash attention; the memory-efficient kernel does not support it) falls
+    back to the math kernel and its full score matrix: about 2.3 GB per layer
+    at 6,600 tokens.
+    """
+    from transformers.integrations import sdpa_attention
+
+    sdpa_attention.use_gqa_in_sdpa = lambda *args, **kwargs: False
+
+
+def peak_gpu_gb() -> float | None:
+    import torch
+
+    return round(torch.cuda.max_memory_allocated() / 2**30, 2) if torch.cuda.is_available() else None
+
+
 def counting_env(base):
     """``base`` with per-episode counts of reveals and decisions.
 
@@ -181,6 +201,8 @@ def main() -> None:
     from recruitenv.tools import RecruitToolEnv
 
     EnvCls = counting_env(RecruitToolEnv)
+    if not args.cpu:
+        expand_kv_heads_for_sdpa()
 
     precision = pick_precision(args.precision, args.cpu)
     if args.seed_start < 200:
@@ -207,6 +229,7 @@ def main() -> None:
     write_info(status="starting")
 
     flat = {"run": 0}
+    timing = {"rollout_s": 0.0, "step_start": None, "last_step_s": None, "last_rollout_s": None}
 
     class CurveLogger(TrainerCallback):
         """Write the curve and every metric as they arrive; stop at the wall-clock limit or when flat."""
@@ -219,9 +242,10 @@ def main() -> None:
             reveals, decisions = EnvCls._take_counts()
             row = {"step": state.global_step, "minutes": round((time.monotonic() - started) / 60, 2),
                    "reveals_per_episode": round(reveals, 3), "decisions_per_episode": round(decisions, 3),
+                   "step_seconds": timing["last_step_s"], "rollout_seconds": timing["last_rollout_s"],
                    **logs}
             if torch.cuda.is_available():
-                row["peak_gpu_gb"] = round(torch.cuda.max_memory_allocated() / 2**30, 2)
+                row["peak_gpu_gb"] = peak_gpu_gb()
             with log_jsonl.open("a") as fh:
                 fh.write(json.dumps(row) + "\n")
             new = not curve.exists()
@@ -233,7 +257,8 @@ def main() -> None:
                             row["reveals_per_episode"], row["decisions_per_episode"]])
             print(f"[curve] step {state.global_step} reward {logs['reward']:.4f} "
                   f"std {logs.get('reward_std', float('nan')):.4f} reveals {reveals:.1f} "
-                  f"decisions {decisions:.1f} gpu {row.get('peak_gpu_gb', 0)}GB minutes {row['minutes']}",
+                  f"decisions {decisions:.1f} gpu {row.get('peak_gpu_gb', 0)}GB minutes {row['minutes']} "
+                  f"step {row['step_seconds']}s of which rollouts {row['rollout_seconds']}s",
                   flush=True)
             flat["run"] = flat["run"] + 1 if logs.get("reward_std", 1) == 0 else 0
             if args.stop_flat_steps and flat["run"] >= args.stop_flat_steps:
@@ -241,7 +266,14 @@ def main() -> None:
                 write_info(status="stopping: flat")
                 control.should_training_stop = True
 
+        def on_step_begin(self, _args, state, control, **kw):
+            timing["step_start"] = time.monotonic()
+            timing["rollout_s"] = 0.0
+
         def on_step_end(self, _args, state, control, **kw):
+            if timing["step_start"] is not None:
+                timing["last_step_s"] = round(time.monotonic() - timing["step_start"], 1)
+                timing["last_rollout_s"] = round(timing["rollout_s"], 1)
             if args.max_minutes and (time.monotonic() - started) / 60 >= args.max_minutes:
                 print(f"[curve] wall-clock limit of {args.max_minutes} min reached at step {state.global_step}",
                       flush=True)
@@ -265,6 +297,8 @@ def main() -> None:
         num_completions_to_print=1,
         report_to="none",
         save_strategy="no",
+        # A model saved after gradient-checkpointed training has use_cache=False in its config.
+        generation_kwargs={"use_cache": True},
     )
     trainer = GRPOTrainer(
         model=args.model,
@@ -273,15 +307,26 @@ def main() -> None:
         args=config,
         callbacks=[CurveLogger()],
     )
+    generate_and_score = trainer._generate_and_score_completions
+
+    def timed_generate_and_score(*a, **kw):
+        t = time.monotonic()
+        try:
+            return generate_and_score(*a, **kw)
+        finally:
+            timing["rollout_s"] += time.monotonic() - t
+
+    trainer._generate_and_score_completions = timed_generate_and_score
     try:
         trainer.train()
     except BaseException as exc:
-        write_info(status=f"failed: {type(exc).__name__}: {exc}")
+        write_info(status=f"failed: {type(exc).__name__}: {exc}", peak_gpu_gb=peak_gpu_gb(),
+                   steps=trainer.state.global_step)
         raise
     if args.save_model:
         trainer.save_model(str(out / "model"))
         trainer.processing_class.save_pretrained(str(out / "model"))
-    write_info(status="finished", steps=trainer.state.global_step)
+    write_info(status="finished", steps=trainer.state.global_step, peak_gpu_gb=peak_gpu_gb())
     print(f"reward curve: {curve}")
 
 

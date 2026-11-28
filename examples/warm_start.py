@@ -55,7 +55,7 @@ from types import SimpleNamespace
 from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from train_grpo import PROMPT, TRAIN_SEEDS_FROM, pick_precision  # noqa: E402
+from train_grpo import PROMPT, TRAIN_SEEDS_FROM, expand_kv_heads_for_sdpa, pick_precision  # noqa: E402
 
 os.environ.setdefault("TRL_EXPERIMENTAL_SILENCE", "1")
 
@@ -337,19 +337,6 @@ def evaluate(model_path: str, task: str, seeds: range, out: Path, max_turns: int
 
 
 # -- SFT ---------------------------------------------------------------------
-
-
-def expand_kv_heads_for_sdpa() -> None:
-    """Make transformers repeat the key/value heads before SDPA instead of passing ``enable_gqa``.
-
-    Qwen2.5 has 14 query heads and 2 key/value heads. Without a padding mask,
-    transformers asks SDPA for grouped-query attention, which on a T4 (no
-    flash attention; the memory-efficient kernel does not support it) falls
-    back to the math kernel and its full score matrix.
-    """
-    from transformers.integrations import sdpa_attention
-
-    sdpa_attention.use_gqa_in_sdpa = lambda *args, **kwargs: False
 
 
 def attention_without_score_matrix():

@@ -25,6 +25,19 @@ With arms, the arguments after ``--`` are shared and each arm adds its own;
 arm ``N`` runs on GPU ``N`` and writes to ``/kaggle/working/grpo/<name>``,
 with its console output in ``stdout.log`` there.
 
+Another notebook's output can be mounted with ``--kernel-source owner/slug``.
+An argument written ``input:<path>`` becomes the first match for ``<path>``
+under ``/kaggle/input``; the notebook stops before installing anything if
+there is none, or if a model folder holds no weights. ``--hard-minutes`` kills
+every run that is still going that many minutes after the notebook starts.
+
+    # GRPO from the plain SFT model of recruitenv-warm-start, 4 against 8 rollouts a step
+    python scripts/kaggle_train.py push --slug recruitenv-grpo-from-sft \
+        --kernel-source ishanavasthi/recruitenv-warm-start --hard-minutes 52 \
+        --arm "g4=--num-generations 4 --grad-accum 4" --arm "g8=--num-generations 8 --grad-accum 8" \
+        -- --model input:grpo/plain/sft/model --seed-start 20000 --batch-size 1 --optim adafactor \
+           --precision fp16 --max-completion-length 7000 --max-tool-calls 20 --max-minutes 38
+
 The notebook is private. It needs a phone-verified Kaggle account (for
 internet access) and uses the T4 GPU. No tokens go into the notebook: the
 model and the repository are public.
@@ -50,33 +63,69 @@ PACKAGES = ["trl>=1.9,<2", "transformers>=5.2", "datasets", "accelerate"]
 
 KERNEL_TEMPLATE = '''\
 # Built by scripts/kaggle_train.py in the recruit-env repository. Do not edit.
-import os, subprocess, sys
+import os, subprocess, sys, time
 from pathlib import Path
 
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+started = time.monotonic()
+hard_minutes = {hard_minutes!r}
+INPUT = Path("/kaggle/input")
 
+
+def resolve_input(arg):
+    """``input:<path>`` -> the first match for <path> under /kaggle/input; stop if missing or empty."""
+    if not arg.startswith("input:"):
+        return arg
+    rel = arg[len("input:"):].strip("/")
+    hits = sorted(p for p in INPUT.glob("**/" + rel))
+    if not hits:
+        subprocess.run(["find", str(INPUT), "-maxdepth", "6"])
+        sys.exit(f"{{rel}} not found under {{INPUT}}")
+    path = hits[0]
+    if path.is_dir() and (path / "config.json").exists():
+        sizes = {{f.name: f.stat().st_size for f in path.iterdir() if f.is_file()}}
+        print(f"input {{path}}:", sizes, flush=True)
+        if not any(n.endswith(".safetensors") and b > 100 * 2**20 for n, b in sizes.items()):
+            sys.exit(f"{{path}} holds no model weights")
+    return str(path)
+
+
+def wait(proc):
+    """Wait for ``proc``; kill it once the notebook has run ``hard_minutes``."""
+    if not hard_minutes:
+        return proc.wait()
+    try:
+        return proc.wait(timeout=max(hard_minutes * 60 - (time.monotonic() - started), 1))
+    except subprocess.TimeoutExpired:
+        print(f"hard limit of {{hard_minutes}} min reached; killing", flush=True)
+        proc.kill()
+        proc.wait()
+        return 124
+
+
+train_args = [resolve_input(a) for a in {train_args!r}]
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", {install!r}, *{packages!r}], check=True)
 for name, text in {sources!r}.items():
     Path(name).write_text(text)
 run = {run!r}
-arms = {arms!r}
+arms = [(name, [resolve_input(a) for a in extra]) for name, extra in {arms!r}]
 if not arms:
-    argv = [sys.executable, *run, "/kaggle/working/grpo", *{train_args!r}]
+    argv = [sys.executable, *run, "/kaggle/working/grpo", *train_args]
     print("running:", " ".join(argv), flush=True)
-    sys.exit(subprocess.run(argv).returncode)
+    sys.exit(wait(subprocess.Popen(argv)))
 
 procs = []
 for gpu, (name, extra) in enumerate(arms):
     out = Path("/kaggle/working/grpo") / name
     out.mkdir(parents=True, exist_ok=True)
-    argv = [sys.executable, *run, str(out), *{train_args!r}, *extra]
+    argv = [sys.executable, *run, str(out), *train_args, *extra]
     print(f"arm {{name}} on GPU {{gpu}}:", " ".join(argv), flush=True)
     log = open(out / "stdout.log", "w")
     env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu))
     procs.append((name, subprocess.Popen(argv, stdout=log, stderr=subprocess.STDOUT, env=env), log))
 codes = {{}}
 for name, proc, log in procs:
-    codes[name] = proc.wait()
+    codes[name] = wait(proc)
     log.close()
     print(f"arm {{name}} exited with {{codes[name]}}", flush=True)
 sys.exit(max(codes.values()))
@@ -92,7 +141,8 @@ def parse_arm(spec: str) -> tuple[str, list[str]]:
 
 
 def build(slug: str, owner: str, ref: str, train_args: list[str], folder: Path,
-          arms: list[tuple[str, list[str]]] | None = None, script: str = "train_grpo.py") -> Path:
+          arms: list[tuple[str, list[str]]] | None = None, script: str = "train_grpo.py",
+          kernel_sources: list[str] | None = None, hard_minutes: float = 0) -> Path:
     if script not in SCRIPTS:
         raise ValueError(f"script must be one of {sorted(SCRIPTS)}")
     folder.mkdir(parents=True, exist_ok=True)
@@ -103,6 +153,7 @@ def build(slug: str, owner: str, ref: str, train_args: list[str], folder: Path,
         run=[script, *SCRIPTS[script]],
         train_args=train_args,
         arms=[list(a) for a in arms or []],
+        hard_minutes=hard_minutes,
     )
     compile(kernel, "kernel.py", "exec")
     (folder / "kernel.py").write_text(kernel)
@@ -119,7 +170,7 @@ def build(slug: str, owner: str, ref: str, train_args: list[str], folder: Path,
         "machine_shape": "",
         "dataset_sources": [],
         "competition_sources": [],
-        "kernel_sources": [],
+        "kernel_sources": list(kernel_sources or []),
         "model_sources": [],
     }
     (folder / "kernel-metadata.json").write_text(json.dumps(meta, indent=2))
@@ -140,6 +191,10 @@ def main() -> None:
     ap.add_argument("--folder", type=Path, default=None, help="build folder (default outputs/kaggle/<slug>)")
     ap.add_argument("--kaggle", default="kaggle", help="Kaggle CLI command")
     ap.add_argument("--script", default="train_grpo.py", choices=sorted(SCRIPTS), help="embedded script to run")
+    ap.add_argument("--kernel-source", action="append", default=[], metavar="OWNER/SLUG",
+                    help="mount another notebook's output under /kaggle/input")
+    ap.add_argument("--hard-minutes", type=float, default=0,
+                    help="kill every run this many minutes after the notebook starts (0 = no limit)")
     ap.add_argument("--arm", action="append", default=[], metavar="NAME=ARGS",
                     help="run several configurations in parallel, one per GPU (at most 2 on Kaggle)")
     args = ap.parse_args(argv)
@@ -148,7 +203,8 @@ def main() -> None:
     if len(arms) > 2:
         ap.error("Kaggle GPU notebooks have two GPUs; use at most two arms")
     folder = build(args.slug, args.owner, args.ref, train_args,
-                   args.folder or ROOT / "outputs" / "kaggle" / args.slug, arms, args.script)
+                   args.folder or ROOT / "outputs" / "kaggle" / args.slug, arms, args.script,
+                   args.kernel_source, args.hard_minutes)
     print(f"built {folder}")
     if args.action == "push":
         cmd = [*shlex.split(args.kaggle), "kernels", "push", "-p", str(folder), "--accelerator", "NvidiaTeslaT4"]

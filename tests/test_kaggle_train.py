@@ -68,6 +68,36 @@ def test_build_runs_the_warm_start_pipeline(tmp_path):
         kaggle_train.build("x", "o", "abc", [], tmp_path, script="other.py")
 
 
+def test_kernel_source_input_paths_and_hard_limit(tmp_path):
+    import subprocess
+
+    import pytest
+
+    folder = kaggle_train.build("x", "o", "abc", ["--model", "input:grpo/plain/sft/model"], tmp_path / "k",
+                                [("g4", ["--num-generations", "4"])], kernel_sources=["o/warm"], hard_minutes=52)
+    meta = json.loads((folder / "kernel-metadata.json").read_text())
+    assert meta["kernel_sources"] == ["o/warm"]
+    kernel = (folder / "kernel.py").read_text()
+    compile(kernel, "kernel.py", "exec")
+    assert "hard_minutes = 52" in kernel
+    # resolve_input runs before anything is installed; try it against a fake /kaggle/input
+    start, end = kernel.index("def resolve_input"), kernel.index("def wait")
+    ns = {"Path": Path, "sys": sys, "subprocess": subprocess, "INPUT": tmp_path / "input"}
+    exec(kernel[start:end], ns)
+    model = tmp_path / "input" / "notebooks" / "o" / "warm" / "grpo" / "plain" / "sft" / "model"
+    model.mkdir(parents=True)
+    (model / "config.json").write_text("{}")
+    (model / "model.safetensors").write_bytes(b"0" * 10)
+    with pytest.raises(SystemExit, match="no model weights"):
+        ns["resolve_input"]("input:grpo/plain/sft/model")
+    with open(model / "model.safetensors", "r+b") as fh:
+        fh.truncate(200 * 2**20)                     # sparse file: weights of plausible size
+    assert ns["resolve_input"]("input:grpo/plain/sft/model") == str(model)
+    assert ns["resolve_input"]("--seed-start") == "--seed-start"
+    with pytest.raises(SystemExit, match="not found"):
+        ns["resolve_input"]("input:grpo/ranking/sft/model")
+
+
 def test_counting_env_adds_no_tools_and_counts():
     from recruitenv.tools import RecruitToolEnv
 
