@@ -25,17 +25,21 @@ With arms, the arguments after ``--`` are shared and each arm adds its own;
 arm ``N`` runs on GPU ``N`` and writes to ``/kaggle/working/grpo/<name>``,
 with its console output in ``stdout.log`` there.
 
-Another notebook's output can be mounted with ``--kernel-source owner/slug``.
+A private dataset or another notebook's output can be mounted under
+``/kaggle/input`` with ``--dataset-source owner/slug`` or ``--kernel-source
+owner/slug``. (A notebook that mounted recruitenv-warm-start's output stayed
+queued for over three hours while a plain GPU notebook started at once, so
+the GRPO pilot uses the plain SFT model uploaded as a private dataset.)
 An argument written ``input:<path>`` becomes the first match for ``<path>``
 under ``/kaggle/input``; the notebook stops before installing anything if
 there is none, or if a model folder holds no weights. ``--hard-minutes`` kills
 every run that is still going that many minutes after the notebook starts.
 
-    # GRPO from the plain SFT model of recruitenv-warm-start, 4 against 8 rollouts a step
+    # GRPO from the plain SFT model (a private dataset), 4 against 8 rollouts a step
     python scripts/kaggle_train.py push --slug recruitenv-grpo-from-sft \
-        --kernel-source ishanavasthi/recruitenv-warm-start --hard-minutes 52 \
+        --dataset-source ishanavasthi/recruitenv-sft-plain --hard-minutes 52 \
         --arm "g4=--num-generations 4 --grad-accum 4" --arm "g8=--num-generations 8 --grad-accum 8" \
-        -- --model input:grpo/plain/sft/model --seed-start 20000 --batch-size 1 --optim adafactor \
+        -- --model input:recruitenv-sft-plain --seed-start 20000 --batch-size 1 --optim adafactor \
            --precision fp16 --max-completion-length 7000 --max-tool-calls 20 --max-minutes 38
 
 The notebook is private. It needs a phone-verified Kaggle account (for
@@ -142,7 +146,8 @@ def parse_arm(spec: str) -> tuple[str, list[str]]:
 
 def build(slug: str, owner: str, ref: str, train_args: list[str], folder: Path,
           arms: list[tuple[str, list[str]]] | None = None, script: str = "train_grpo.py",
-          kernel_sources: list[str] | None = None, hard_minutes: float = 0) -> Path:
+          kernel_sources: list[str] | None = None, hard_minutes: float = 0,
+          dataset_sources: list[str] | None = None) -> Path:
     if script not in SCRIPTS:
         raise ValueError(f"script must be one of {sorted(SCRIPTS)}")
     folder.mkdir(parents=True, exist_ok=True)
@@ -168,7 +173,7 @@ def build(slug: str, owner: str, ref: str, train_args: list[str], folder: Path,
         "enable_tpu": "false",
         "enable_internet": "true",
         "machine_shape": "",
-        "dataset_sources": [],
+        "dataset_sources": list(dataset_sources or []),
         "competition_sources": [],
         "kernel_sources": list(kernel_sources or []),
         "model_sources": [],
@@ -193,6 +198,8 @@ def main() -> None:
     ap.add_argument("--script", default="train_grpo.py", choices=sorted(SCRIPTS), help="embedded script to run")
     ap.add_argument("--kernel-source", action="append", default=[], metavar="OWNER/SLUG",
                     help="mount another notebook's output under /kaggle/input")
+    ap.add_argument("--dataset-source", action="append", default=[], metavar="OWNER/SLUG",
+                    help="mount a Kaggle dataset under /kaggle/input")
     ap.add_argument("--hard-minutes", type=float, default=0,
                     help="kill every run this many minutes after the notebook starts (0 = no limit)")
     ap.add_argument("--arm", action="append", default=[], metavar="NAME=ARGS",
@@ -204,7 +211,7 @@ def main() -> None:
         ap.error("Kaggle GPU notebooks have two GPUs; use at most two arms")
     folder = build(args.slug, args.owner, args.ref, train_args,
                    args.folder or ROOT / "outputs" / "kaggle" / args.slug, arms, args.script,
-                   args.kernel_source, args.hard_minutes)
+                   args.kernel_source, args.hard_minutes, args.dataset_source)
     print(f"built {folder}")
     if args.action == "push":
         cmd = [*shlex.split(args.kaggle), "kernels", "push", "-p", str(folder), "--accelerator", "NvidiaTeslaT4"]

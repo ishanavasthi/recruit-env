@@ -74,9 +74,10 @@ def test_kernel_source_input_paths_and_hard_limit(tmp_path):
     import pytest
 
     folder = kaggle_train.build("x", "o", "abc", ["--model", "input:grpo/plain/sft/model"], tmp_path / "k",
-                                [("g4", ["--num-generations", "4"])], kernel_sources=["o/warm"], hard_minutes=52)
+                                [("g4", ["--num-generations", "4"])], kernel_sources=["o/warm"], hard_minutes=52,
+                                dataset_sources=["o/sft"])
     meta = json.loads((folder / "kernel-metadata.json").read_text())
-    assert meta["kernel_sources"] == ["o/warm"]
+    assert meta["kernel_sources"] == ["o/warm"] and meta["dataset_sources"] == ["o/sft"]
     kernel = (folder / "kernel.py").read_text()
     compile(kernel, "kernel.py", "exec")
     assert "hard_minutes = 52" in kernel
