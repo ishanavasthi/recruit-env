@@ -49,16 +49,16 @@ Approved by the owner after this run's write-up: under one GPU hour, to find out
     - The kernel kills every run 52 minutes after the notebook starts.
     - Gate: if step 1 had not shown about 50 reveals and 10 decisions per episode, the timing would not have counted.
 13. **The attention fix moves into `train_grpo.py` (builder).** `warm_start.py` imports it. Generation passes `use_cache=True`, because the saved SFT model has `use_cache=False`.
-14. **The SFT model is mounted as a private Kaggle dataset (builder).** Mounting the warm-start notebook's output directly left the notebook queued for hours.
+14. **The SFT model is mounted as a private Kaggle dataset (builder).** The first version mounted the warm-start notebook's output directly. Both versions queued for hours with no error, while a GPU notebook with internet off started at once, so the cause is unknown. The dataset version is the one that ran; `--kernel-source` was never seen running.
 
 Result (`docs/results/training.md`, "GRPO timing pilot"):
 - A step took about 138 s with 4 rollouts and 225 s with 8, about 90% of it rollouts.
 - Peak memory was 5.8 and 6.7 GB.
-- The rollouts kept the full-read protocol.
-- A full GRPO run of about 1,000 training episodes fits in one free Kaggle session.
+- The rollouts kept the full-read protocol on most steps; the 4-rollout arm drifted on its last two.
+- At the measured rate, and if episodes stay this length, a full GRPO run of about 1,000 training episodes would fit in one free Kaggle session.
 
 ## Not done
 
-- A full GRPO run after SFT, and its held-out evaluation (the timing pilot shows it fits on a T4).
+- A full GRPO run after SFT, and its held-out evaluation (at the pilot's rate it would fit on a T4).
 - A larger model.
 - Medium and hard.

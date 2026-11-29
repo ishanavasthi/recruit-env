@@ -4,14 +4,14 @@ Newest first.
 
 ## 2026-11-28: GRPO from the warm-up model is affordable on a T4
 
-- **What:** a 42-minute Kaggle pilot of GRPO from run 2's plain SFT model, 4 against 8 rollouts a step on the notebook's two T4s. About 138 s a step with 4 rollouts and 225 s with 8, about 90% of it rollouts; peak memory 5.8 and 6.7 GB. Rollouts kept the full-read protocol (no completion cut off, every step's group had reward spread).
+- **What:** a 42-minute Kaggle pilot of GRPO from run 2's plain SFT model, 4 against 8 rollouts a step on the notebook's two T4s. About 138 s a step with 4 rollouts and 225 s with 8, about 90% of it rollouts; peak memory 5.8 and 6.7 GB. Rollouts kept the full-read protocol on most steps (no completion cut off, every step's group had reward spread); the 4-rollout arm drifted on its last two steps.
 - **Why:** run 2 dropped GRPO after one pilot step took 21 minutes. That pilot used a model that never ended its turns and ran before the attention fix, so the number was not a fair timing.
 - **Gotchas:**
-  - A Kaggle notebook that mounted another notebook's output (`kernel_sources`) stayed queued for hours with no error, while a plain GPU notebook started at once. Uploading the model as a private dataset worked. Queued versions also count toward Kaggle's limit of two batch GPU sessions, and the CLI cannot cancel them.
+  - Both pilot versions (one mounting another notebook's output, one a private dataset) queued for hours with no error, while a GPU notebook with internet off started at once; the cause is unknown. Queued versions count toward Kaggle's limit of two batch GPU sessions, and the CLI cannot cancel them, so do not push a second version while one is queued.
   - A model saved after gradient-checkpointed training has `use_cache=False` in its config. `train_grpo.py` now passes `use_cache=True` for generation explicitly.
-  - The SFT model's per-token entropy at temperature 1 is about 0.005, so rollouts of one seed differ in only a few label choices.
+  - The SFT model's per-token entropy at TRL's default temperature (1.0) is about 0.005, so rollouts of one seed differ in only a few label choices.
   - A 2 GB download into `/tmp` filled the tmpfs and blocked every shell command. Download large files to a disk-backed folder.
-- **Takeaway:** time a stage with the model that will actually run it. The earlier 21-minute figure was about ten times too pessimistic, because that model's rollouts all ran to the length limit.
+- **Takeaway:** time a stage with the model that will actually run it. The earlier 21-minute figure was about ten times this one; that pilot differed in its model (rollouts to the length limit), the attention fix and the micro-batch, and the pilots did not separate those effects.
 
 ## 2026-11-28: supervised warm-up reads everything but labels at chance
 

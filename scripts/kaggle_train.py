@@ -27,9 +27,9 @@ with its console output in ``stdout.log`` there.
 
 A private dataset or another notebook's output can be mounted under
 ``/kaggle/input`` with ``--dataset-source owner/slug`` or ``--kernel-source
-owner/slug``. (A notebook that mounted recruitenv-warm-start's output stayed
-queued for over three hours while a plain GPU notebook started at once, so
-the GRPO pilot uses the plain SFT model uploaded as a private dataset.)
+owner/slug``. The GRPO timing pilot ran with ``--dataset-source``; a version
+using ``--kernel-source`` stayed queued and was never seen running (the
+dataset version also queued for hours first, for an unknown reason).
 An argument written ``input:<path>`` becomes the first match for ``<path>``
 under ``/kaggle/input``; the notebook stops before installing anything if
 there is none, or if a model folder holds no weights. ``--hard-minutes`` kills
