@@ -362,7 +362,7 @@ A rejected action (unknown candidate, second decision for a candidate) costs no 
 
 ## Training
 
-Two runs of Qwen2.5-0.5B-Instruct on easy, each on a free Kaggle T4 ([write-up](docs/results/training.md)).
+Two runs of Qwen2.5-0.5B-Instruct on easy, each on a free Kaggle T4, and a timing pilot ([write-up](docs/results/training.md)).
 
 **Run 1: GRPO from the instruct model,** 168 steps:
 
@@ -378,6 +378,8 @@ Two runs of Qwen2.5-0.5B-Instruct on easy, each on a free Kaggle T4 ([write-up](
 - **Reading transferred.** Every evaluated episode makes 50 accepted reveal calls (in the kept transcripts, all 50 distinct sources) and decides all 10 candidates, with no failed tool calls (the instruct model: 2 reveals, 0.8 decisions).
 - **Judging did not.** Labels are at chance (3.5 of 10 correct), so the score is 0.27, below shortlisting everyone (0.369). Demonstrations that wrote out the rubric ranking before deciding did not help: the model wrote rankings unrelated to the evidence.
 - The score separates the three kinds of policy: blind labelling (the blind policies measured average at most 0.369), reading then guessing (about 0.27), and reading then weighing the evidence (the rubric heuristic, 0.999).
+
+**GRPO timing pilot from the warm-up model:** about 2.3 minutes a step with 4 rollouts (3.8 with 8) at under 7 GB on a T4, with rollouts that keep reading the whole pool. A full GRPO run after the warm-up fits in one free Kaggle session; it has not been run yet.
 
 ---
 

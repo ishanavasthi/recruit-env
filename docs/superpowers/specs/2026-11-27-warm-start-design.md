@@ -12,7 +12,7 @@ The first GRPO run ended near the score of labelling the pool blind. The questio
 
 1. **A second free Kaggle run of about 10 GPU hours (owner).** Approved after the first run's write-up proposed a warm-up or a larger model.
 2. **Measure what run 1 could reach before building (delegate).** A full read is 60 tool calls and about 6,000 completion tokens; run 1 allowed 2,560. A rubric heuristic limited to the reveals that fit (about 18) scores about 0.5. That correction went into the run-1 write-up.
-3. **Supervised fine-tuning (SFT) and a held-out evaluation are the deliverable; GRPO after SFT is conditional (delegate).** A pilot then measured one GRPO step at 21 minutes, and the second step ran out of memory, so this run has no GRPO stage (builder). That pilot started from a 16-demonstration model that did not end its turns and ran before the attention fix (decision 9), so it says little about GRPO from the final model; it was not re-measured. The pipeline keeps a `--grpo` option, untested beyond that one step.
+3. **Supervised fine-tuning (SFT) and a held-out evaluation are the deliverable; GRPO after SFT is conditional (delegate).** A pilot then measured one GRPO step at 21 minutes, and the second step ran out of memory, so this run has no GRPO stage (builder). That pilot started from a 16-demonstration model that did not end its turns and ran before the attention fix (decision 9), so it says little about GRPO from the final model. A follow-up pilot re-measured it (see below). The pipeline keeps a `--grpo` option, untested beyond that one step.
 4. **Demonstrations from `rubric_full_read`, not the adaptive heuristic (delegate).** Its read order is fixed per role, so only the final labels need judgement. Every demonstration scores 0.999.
 5. **Batched calls (builder).** TRL runs every tool call in one assistant turn, so a demonstration reveals all five sources of a candidate in one turn and makes the ten decisions in one turn: 11 tool turns instead of 60, and far fewer generation calls.
 6. **Two arms, one per T4 (delegate).**
@@ -39,8 +39,26 @@ See `docs/results/training.md`, "Run 2". In short:
 - The ranking arm wrote well-formed rankings unrelated to the evidence (rank correlation −0.02 to 0.16 in the three kept transcripts).
 - Each evaluation hit its 120-minute limit after 97 and 92 of 100 seeds (about 75 s an episode).
 
+## Follow-up: GRPO timing pilot (2026-11-28)
+
+Approved by the owner after this run's write-up: under one GPU hour, to find out whether GRPO from the final SFT model is affordable on a T4.
+
+12. **Measure cost and behaviour only (delegate).** GRPO from the plain SFT model on both T4s, with only the rollouts per step differing (4 against 8). Everything else matches the SFT regime: 7,000 completion tokens, 20 tool turns, Adafactor, fp16, micro-batch 1, training seeds from 20,000.
+    - Rollout time is logged separately from the update.
+    - Peak memory is written even on a crash.
+    - The kernel kills every run 52 minutes after the notebook starts.
+    - Gate: if step 1 had not shown about 50 reveals and 10 decisions per episode, the timing would not have counted.
+13. **The attention fix moves into `train_grpo.py` (builder).** `warm_start.py` imports it. Generation passes `use_cache=True`, because the saved SFT model has `use_cache=False`.
+14. **The SFT model is mounted as a private Kaggle dataset (builder).** Mounting the warm-start notebook's output directly left the notebook queued for hours.
+
+Result (`docs/results/training.md`, "GRPO timing pilot"):
+- A step took about 138 s with 4 rollouts and 225 s with 8, about 90% of it rollouts.
+- Peak memory was 5.8 and 6.7 GB.
+- The rollouts kept the full-read protocol.
+- A full GRPO run of about 1,000 training episodes fits in one free Kaggle session.
+
 ## Not done
 
-- GRPO after SFT (see decision 3).
+- A full GRPO run after SFT, and its held-out evaluation (the timing pilot shows it fits on a T4).
 - A larger model.
 - Medium and hard.
