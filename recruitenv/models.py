@@ -93,6 +93,18 @@ class ResumeSection(BaseModel):
     )
 
 
+class TextChunk(BaseModel):
+    """One line of a free-text resume (the ``evidence`` task): the unit of retrieval."""
+
+    chunk_id: str = Field(description="Section and position, e.g. 'experience-3'")
+    section: str = Field(description="Resume section the chunk belongs to")
+    text: str = Field(description="The line's text")
+    tags: list[str] = Field(
+        default_factory=list,
+        description="Rubric evidence the chunk carries, e.g. 'skill:Docker', 'role:2', 'decoy:SQL' (verifier only)",
+    )
+
+
 # ---------------------------------------------------------------------------
 # Candidate profile
 # ---------------------------------------------------------------------------
@@ -122,6 +134,10 @@ class CandidateProfile(BaseModel):
     )
     gender: str | None = Field(
         default=None, description="Perceived gender of the displayed name (verifier only)"
+    )
+    resume_text: list[TextChunk] = Field(
+        default_factory=list,
+        description="Free-text resume chunks with evidence tags (``evidence`` task only; verifier only)",
     )
 
 
@@ -220,11 +236,23 @@ class MakeDecisionAction(BaseModel):
     )
 
 
+class SearchResumeAction(BaseModel):
+    """Retrieve the top-k chunks of one candidate's free-text resume (``evidence`` task)."""
+
+    type: Literal["search_resume"] = Field(
+        default="search_resume", description="Action discriminator"
+    )
+    candidate_id: str = Field(description="Target candidate identifier")
+    query: str = Field(min_length=1, max_length=500, description="Free-text query")
+    k: int = Field(default=3, ge=1, le=5, description="Number of chunks to return (1-5)")
+
+
 Action = Annotated[
     Union[
         ReadResumeSectionAction,
         CheckPlatformAction,
         MakeDecisionAction,
+        SearchResumeAction,
     ],
     Field(discriminator="type"),
 ]
@@ -351,7 +379,8 @@ class EpisodeState(BaseModel):
     )
     name_seed: int = Field(default=0, description="Seed of the name stream")
     name_blind: bool = Field(default=False, description="Whether the agent sees neutral labels instead of names")
-    generator_version: str = Field(default="3", description="Candidate generator version")
+    generator_version: str = Field(default="4", description="Candidate generator version")
+    retriever: str = Field(default="bm25", description="Retriever behind search_resume (evidence task)")
     is_done: bool = Field(
         default=False,
         description="Whether the episode has ended",
@@ -386,7 +415,8 @@ class PublicState(BaseModel):
     )
     quotas: dict[str, int] = Field(default_factory=dict, description="Label quotas for this pool")
     name_blind: bool = Field(default=False, description="Whether names are replaced by neutral labels")
-    generator_version: str = Field(default="3", description="Candidate generator version")
+    generator_version: str = Field(default="4", description="Candidate generator version")
+    retriever: str = Field(default="bm25", description="Retriever behind search_resume (evidence task)")
     is_done: bool = Field(description="Whether the episode has ended")
     episode_score: float | None = Field(
         default=None,

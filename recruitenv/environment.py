@@ -16,9 +16,11 @@ from recruitenv.models import (
     PublicState,
     ReadResumeSectionAction,
     Reward,
+    SearchResumeAction,
 )
-from recruitenv import rubric
+from recruitenv import resume_text, rubric
 from recruitenv.profile_factory import GENERATOR_VERSION, ProfileFactory, display_names
+from recruitenv.retrieval import RETRIEVERS, Index, index_tokens
 
 
 def _load_registries() -> tuple[dict, dict]:
@@ -46,6 +48,7 @@ class RecruitmentEnvironment:
         self._initial_obs: Observation | None = None
         self._grade_result: Any = None
         self._factory = ProfileFactory()
+        self._index: Index | None = None
         self._task_registry, self._grader_registry = _load_registries()
         self._lock = threading.Lock()
 
@@ -59,13 +62,17 @@ class RecruitmentEnvironment:
         seed: int = 42,
         name_seed: int = 0,
         name_blind: bool = False,
+        retriever: str = "bm25",
     ) -> Observation:
         """Reset the environment for a new episode.
 
         Generates a job description and candidate pool deterministically
         from *seed*. *name_seed* redraws only the names (a name-swap replay:
         every signal and label stays the same). With *name_blind* the agent
-        sees neutral labels ("Candidate 07") instead of names.
+        sees neutral labels ("Candidate 07") instead of names. *retriever*
+        (``bm25``, ``dense`` or ``hybrid``) ranks ``search_resume`` results on
+        tasks with free-text resumes; ``dense`` and ``hybrid`` need the
+        ``semantic`` extra.
 
         Raises ``ValueError`` if *task_id* is not in the task registry.
         """
@@ -75,6 +82,8 @@ class RecruitmentEnvironment:
                     f"Unknown task_id '{task_id}'. "
                     f"Available: {list(self._task_registry.keys())}"
                 )
+            if retriever not in RETRIEVERS:
+                raise ValueError(f"Unknown retriever {retriever!r}. Available: {list(RETRIEVERS)}")
 
             task = self._task_registry[task_id]
             ep = self._factory.generate_episode(
@@ -83,6 +92,12 @@ class RecruitmentEnvironment:
                 required_conflicts=task.required_conflicts,
                 name_seed=name_seed,
             )
+            self._index = None
+            if task.resume_text:
+                _attach_text(ep, seed)
+                owners = [c.id for c in ep.candidates for _ in c.resume_text]
+                texts = [ch.text for c in ep.candidates for ch in c.resume_text]
+                self._index = Index(texts, owners, retriever)
 
             self._state = EpisodeState(
                 task_id=task_id,
@@ -101,6 +116,7 @@ class RecruitmentEnvironment:
                 name_seed=name_seed,
                 name_blind=name_blind,
                 generator_version=GENERATOR_VERSION,
+                retriever=retriever,
                 is_done=False,
                 episode_score=None,
             )
@@ -147,18 +163,33 @@ class RecruitmentEnvironment:
                 f"Candidate '{cid}' already has a decision: "
                 f"'{s.decisions_made[cid]}'"
             )
+        task = self._task_registry[s.task_id]
+        if isinstance(action, SearchResumeAction):
+            if not task.resume_text or self._index is None:
+                raise ValueError(f"Task '{s.task_id}' has no free-text resumes to search.")
+            if not index_tokens(action.query):
+                raise ValueError("The query has no searchable words (letters or digits, not only function words).")
 
         # 1. Execute action (mutate state)
         info: dict[str, Any] = {}
+        cost = 1
         if isinstance(action, ReadResumeSectionAction):
-            self._exec_read_resume(action, s, info)
+            if task.resume_text:
+                cost = task.read_cost(action.section)
+                self._exec_read_text(action, s, info)
+            else:
+                self._exec_read_resume(action, s, info)
         elif isinstance(action, CheckPlatformAction):
             self._exec_check_platform(action, s, info)
         elif isinstance(action, MakeDecisionAction):
             self._exec_make_decision(action, s, info)
+        elif isinstance(action, SearchResumeAction):
+            self._exec_search(action, s, info)
 
-        # 2. Increment step counter
-        s.step_number += 1
+        # 2. Advance the step counter by the action's cost (never past the budget)
+        s.step_number = min(s.max_steps, s.step_number + cost)
+        if cost != 1:
+            info["steps_charged"] = cost
 
         # 3. Check terminal conditions
         all_decided = len(s.decisions_made) == len(s.candidates)
@@ -208,6 +239,7 @@ class RecruitmentEnvironment:
                 quotas=dict(s.quotas),
                 name_blind=s.name_blind,
                 generator_version=s.generator_version,
+                retriever=s.retriever,
                 is_done=s.is_done,
                 episode_score=s.episode_score,
             )
@@ -315,6 +347,57 @@ class RecruitmentEnvironment:
         info["data"] = dict(stats)
 
     @staticmethod
+    def _exec_read_text(
+        action: ReadResumeSectionAction,
+        s: EpisodeState,
+        info: dict[str, Any],
+    ) -> None:
+        """Read one section of a free-text resume: every line of it."""
+        cid = action.candidate_id
+        candidate = _find_candidate(s, cid)
+        revealed = _revealed_for(s, cid)
+        name = action.section
+        if name in revealed["resume_sections"]:
+            info["already_revealed"] = True
+            info["data"] = {}
+            return
+        chunks = [c for c in candidate.resume_text if c.section == name]
+        if not chunks:
+            info["section_found"] = False
+            info["data"] = {}
+            info["available_sections"] = list(resume_text.SECTIONS)
+            return
+        data = {
+            "section_name": name,
+            "content": "\n".join(c.text for c in chunks),
+            "chunks": [{"chunk_id": c.chunk_id, "text": c.text} for c in chunks],
+        }
+        revealed["resume_sections"][name] = data
+        info["section_found"] = True
+        info["data"] = copy.deepcopy(data)
+
+    def _exec_search(
+        self,
+        action: SearchResumeAction,
+        s: EpisodeState,
+        info: dict[str, Any],
+    ) -> None:
+        """Top-k lines of one candidate's resume for a query (ranks only, no scores)."""
+        assert self._index is not None
+        cid = action.candidate_id
+        candidate = _find_candidate(s, cid)
+        start = next(i for i, o in enumerate(self._index.owners) if o == cid)
+        hits = [candidate.resume_text[i - start] for i in self._index.search(cid, action.query, action.k)]
+        revealed = _revealed_for(s, cid)
+        store = revealed.setdefault("search_hits", {})
+        for c in hits:
+            store[c.chunk_id] = {"section": c.section, "text": c.text}
+        info["data"] = {
+            "query": action.query,
+            "hits": [{"chunk_id": c.chunk_id, "section": c.section, "text": c.text} for c in hits],
+        }
+
+    @staticmethod
     def _exec_make_decision(
         action: MakeDecisionAction,
         s: EpisodeState,
@@ -322,7 +405,7 @@ class RecruitmentEnvironment:
     ) -> None:
         cid = action.candidate_id
         s.decisions_made[cid] = action.decision
-        s.decision_context[cid] = revealed_sources(s.revealed_data.get(cid))
+        s.decision_context[cid] = decision_sources(s, cid)
         info["decision_recorded"] = True
 
     # ------------------------------------------------------------------
@@ -382,6 +465,35 @@ def revealed_sources(record: dict[str, Any] | None) -> list[str]:
         return []
     have = set(record.get("platforms", {})) | set(record.get("resume_sections", {}))
     return sorted(s for s in rubric.SOURCES if s in have)
+
+
+def decision_sources(s: EpisodeState, cid: str) -> list[str]:
+    """What was revealed for *cid*: the context the twin gate compares.
+
+    The rubric sources revealed; on a task with free-text resumes, the
+    platform sources and the evidence tags of the lines seen (``span:skill:...``,
+    ``span:role:...``), since twins' lines differ in cosmetic words.
+    """
+    record = s.revealed_data.get(cid)
+    candidate = _find_candidate(s, cid)
+    if not candidate.resume_text:
+        return revealed_sources(record)
+    platforms = sorted(p for p in rubric.PLATFORMS if p in ((record or {}).get("platforms") or {}))
+    return platforms + [f"span:{t}" for t in resume_text.evidence_tags(record, candidate.resume_text)]
+
+
+def _attach_text(ep: Any, seed: int) -> None:
+    """Write every candidate's free-text resume; a twin shares its source's structure."""
+    n = len(ep.candidates)
+    key = {c.id: int(c.id.rsplit("_", 1)[1]) for c in ep.candidates}
+    for t in ep.twins:
+        src, twin = t["pair"]
+        key[twin] = key[src]
+    for c in ep.candidates:
+        c.resume_text = resume_text.generate(
+            c, ep.jd, ep.cosmetics[c.id], seed, n, structural_key=key[c.id],
+            cosmetic_key=int(c.id.rsplit("_", 1)[1]),
+        )
 
 
 def _copy_revealed(revealed: dict[str, Any]) -> dict[str, Any]:

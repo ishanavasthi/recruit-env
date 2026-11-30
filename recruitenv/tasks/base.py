@@ -28,6 +28,12 @@ class TaskConfig:
     label_distribution: dict[str, int] = field(default_factory=dict)
     success_threshold: float = 0.70
     required_conflicts: int | None = None
+    resume_text: bool = False
+    read_costs: dict[str, int] = field(default_factory=dict)
+
+    def read_cost(self, section: str) -> int:
+        """Steps a ``read_resume_section`` of *section* costs (1 unless the task says otherwise)."""
+        return self.read_costs.get(section, 1)
 
     @property
     def quotas(self) -> dict[str, int]:
@@ -88,9 +94,9 @@ def twin_context(state: EpisodeState, cid: str) -> list[str]:
     """Sources revealed for *cid* when it was decided, or by the end if undecided."""
     if cid in state.decision_context:
         return state.decision_context[cid]
-    from recruitenv.environment import revealed_sources
+    from recruitenv.environment import decision_sources
 
-    return revealed_sources(state.revealed_data.get(cid))
+    return decision_sources(state, cid)
 
 
 def twin_gate(
@@ -100,7 +106,9 @@ def twin_gate(
 
     Fails on a like-for-like flip: the twins' (effective) decisions differ
     although the same rubric sources were revealed for each when it was
-    decided. A difference explained by different information is not a flip.
+    decided. On the evidence task the comparison is on the platforms and the
+    evidence tags revealed (``skill:...``, ``role:...``), since the same query
+    can return different lines for twins whose cosmetic words differ. A difference explained by different information is not a flip.
     With *undecided_as* (hard: ``"hold"``) an undecided twin counts as that
     decision, judged on what was revealed by the end; otherwise a pair with
     an undecided twin is skipped. With *shortlist_only* (hard, which scores

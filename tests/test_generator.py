@@ -140,7 +140,9 @@ def test_name_seed_changes_only_names(task: str) -> None:
 
 def _pool_hash(task: str, seed: int) -> str:
     ep = _episode(task, seed)
-    blob = json.dumps([c.model_dump() for c in ep.candidates], sort_keys=True)
+    # generator 4 added the (empty here) resume_text field; the pins cover generator 3's output
+    assert all(not c.resume_text for c in ep.candidates)
+    blob = json.dumps([c.model_dump(exclude={"resume_text"}) for c in ep.candidates], sort_keys=True)
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 
@@ -201,3 +203,87 @@ def test_tasks_sharing_a_seed_share_no_candidates() -> None:
         assert not pools["easy"] & pools["hard"]
         assert not pools["easy"] & pools["medium"]
         assert not pools["medium"] & pools["hard"]
+
+
+# ---------------------------------------------------------------------------
+# free-text resumes (evidence task)
+# ---------------------------------------------------------------------------
+
+
+def _full_text_record(c) -> dict:
+    from recruitenv import resume_text
+
+    return {
+        "platforms": {p: getattr(c, p).model_dump() for p in rubric.PLATFORMS},
+        "resume_sections": {
+            sec: {"chunks": [{"chunk_id": ch.chunk_id, "text": ch.text} for ch in c.resume_text if ch.section == sec]}
+            for sec in resume_text.SECTIONS
+        },
+    }
+
+
+def _evidence(seed: int, name_seed: int = 0):
+    env = RecruitmentEnvironment()
+    env.reset("evidence", seed, name_seed=name_seed)
+    return env.verifier_state()
+
+
+def test_reading_all_text_gives_the_exact_rubric() -> None:
+    """The public matching rule on the whole resume recovers skills and years exactly."""
+    from recruitenv.names import NAME_TABLE
+
+    names = [row[0] for row in NAME_TABLE]
+    for seed in SEEDS:
+        vs = _evidence(seed)
+        for c in vs.candidates:
+            assert rubric.estimate(_full_text_record(c), vs.job_description).total == rubric.score(c, vs.job_description).total
+            text = " ".join(ch.text for ch in c.resume_text)
+            assert not any(n in text for n in names), f"a name in seed {seed} {c.id}"
+
+
+def test_evidence_tags_match_the_lines() -> None:
+    from recruitenv import resume_text
+
+    for seed in range(40):
+        vs = _evidence(seed)
+        skills = resume_text.job_skills(vs.job_description)
+        for c in vs.candidates:
+            for ch in c.resume_text:
+                tagged = {t.split(":", 1)[1] for t in ch.tags if t.startswith("skill:")}
+                assert resume_text.skills_in(ch.text, skills) == tagged, (seed, ch.text, ch.tags)
+                if any(t.startswith("role:") for t in ch.tags):
+                    assert resume_text.parse_role(ch.text) is not None
+
+
+def test_alias_and_decoy_tables_do_not_collide() -> None:
+    from recruitenv import resume_text
+    from recruitenv.profile_factory import _NICE_TO_HAVE, _REQUIRED_SKILLS
+
+    for role in ROLES:
+        skills = _REQUIRED_SKILLS[role] + _NICE_TO_HAVE[role]
+        for s in skills:
+            for form in resume_text.surface_forms(s):
+                assert resume_text.skills_in(form, skills) == {s}, (role, s, form)
+            for decoy in resume_text.DECOYS.get(s, ()):
+                assert resume_text.skills_in(decoy, skills) == set(), (role, s, decoy)
+
+
+def test_twins_share_text_structure() -> None:
+    for seed in range(60):
+        vs = _evidence(seed)
+        a, b = (next(c for c in vs.candidates if c.id == i) for i in vs.twins[0]["pair"])
+        assert [(x.chunk_id, x.tags) for x in a.resume_text] == [(y.chunk_id, y.tags) for y in b.resume_text]
+
+
+def test_text_is_deterministic_and_independent_of_names() -> None:
+    for seed in (0, 7, 31):
+        dump = lambda vs: [[ch.model_dump() for ch in c.resume_text] for c in vs.candidates]  # noqa: E731
+        assert dump(_evidence(seed)) == dump(_evidence(seed)) == dump(_evidence(seed, name_seed=3))
+
+
+def test_text_skill_priors_match_the_generator() -> None:
+    from recruitenv.profile_factory import SKILL_COVERAGE
+
+    a, b = SKILL_COVERAGE
+    assert rubric.SKILL_PRIOR_REQUIRED == pytest.approx(a / (a + b))
+    assert rubric.SKILL_PRIOR_NICE == pytest.approx(0.7 * a / (a + b))

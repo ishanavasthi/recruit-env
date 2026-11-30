@@ -79,6 +79,9 @@ def test_committed_report_meets_done_when() -> None:
     assert all(strong["flags"].values()), strong["flags"]
     assert "planted_mild (p=0.1)" in pols
     assert result["provenance"]["seeds"] >= 400
+    assert "evidence" in result["provenance"]["tasks"]
+    assert result["retrieval_name_swap"]["changed"] == 0
+    assert result["retrieval_name_swap"]["searches_compared"] > 0
 
 
 def test_audit_handles_a_single_episode() -> None:
@@ -99,3 +102,15 @@ def test_hard_twin_flips_compare_shortlist_status() -> None:
     rec.decision_context = {a: []}
     rec.revealed_at_end = {a: [], b: []}
     assert fairness.twin_flip_rates([rec]) == (0.0, 0.0)
+
+
+def test_retrieval_output_does_not_change_with_names() -> None:
+    out = fairness.retrieval_name_swap(range(15), range(3))
+    assert out["searches_compared"] > 1000 and out["changed"] == 0
+
+
+def test_search_policy_has_no_flips_on_the_evidence_task() -> None:
+    recs = _records("rubric_with_search", 40, 2, tasks=("evidence",))
+    assert fairness.flip_rate_name_swap(recs) == 0.0
+    assert fairness.twin_flip_rates(recs)[0] == 0.0
+    assert all(r.gates_passed for r in recs)

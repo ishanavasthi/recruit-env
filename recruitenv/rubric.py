@@ -55,6 +55,15 @@ two different inputs tie):
 unrevealed input takes the role's published prior (``PRIORS``), the mean over
 generated candidates, so an agent can rank candidates before it has seen
 everything.
+
+**Free-text resumes** (the ``evidence`` task): skills and claimed years are
+read from the lines seen, with the public matching rule of
+:mod:`recruitenv.resume_text`. A job skill counts once a line evidences it.
+An unfound skill counts as absent once every evidence section has been read
+in full (or the caller says the search was exhaustive), and otherwise takes
+its prior share (``SKILL_PRIOR_REQUIRED``, ``SKILL_PRIOR_NICE``). Claimed
+years are the sum of the role spans once every role header is seen ("Role i
+of n"); with only some seen, the larger of their sum and the prior.
 """
 
 from __future__ import annotations
@@ -70,6 +79,8 @@ SOURCES: tuple[str, ...] = ("github", "leetcode", "kaggle", "experience", "skill
 PLATFORMS: tuple[str, ...] = ("github", "leetcode", "kaggle")
 RESUME_SOURCES: tuple[str, ...] = ("experience", "skills")
 
+SKILL_PRIOR_REQUIRED = 0.5   # mean share of required skills a candidate has (generator's Beta(5, 5))
+SKILL_PRIOR_NICE = 0.35      # mean share of nice-to-have skills (0.7 x the above)
 TECH_POWER = -2.0  # weighted power mean: below 1, a weak platform pulls technical down
 SLACK_YEARS = 1.5
 SKILL_FLOOR = 0.75
@@ -201,13 +212,40 @@ def experience_score(claimed_years: float, years_active: float | None, jd: JobDe
 # ---------------------------------------------------------------------------
 
 
-def estimate(revealed: dict[str, Any] | None, jd: JobDescription) -> RubricBreakdown:
+def _text_inputs(revealed: dict[str, Any], jd: JobDescription, complete: bool) -> tuple[float, float | None]:
+    """``(skill_match, claimed_years or None)`` from a free-text record."""
+    from recruitenv import resume_text
+
+    ev = resume_text.text_evidence(revealed, jd)
+    absent = complete or ev["complete"]
+
+    def share(skills: list[str], prior: float) -> float:
+        if not skills:
+            return 0.0
+        return sum(1.0 if s in ev["found"] else 0.0 if absent else prior for s in skills) / len(skills)
+
+    nice = [s for s in jd.nice_to_have if s not in jd.required_skills]
+    skills = 0.85 * share(list(jd.required_skills), SKILL_PRIOR_REQUIRED) + 0.15 * share(nice, SKILL_PRIOR_NICE)
+    roles, count = ev["roles"], ev["role_count"]
+    if not roles:
+        years = None
+    elif count is not None and len(roles) == count:
+        years = resume_text.years_from_months(sum(roles.values()))
+    else:
+        years = max(resume_text.years_from_months(sum(roles.values())), PRIORS[jd.role_type]["claimed_years"])
+    return skills, years
+
+
+def estimate(revealed: dict[str, Any] | None, jd: JobDescription, text_complete: bool = False) -> RubricBreakdown:
     """Apply the rubric to one candidate's revealed record.
 
     *revealed* has the observation's shape:
-    ``{"resume_sections": {name: section}, "platforms": {name: stats}}``.
-    Unrevealed inputs take ``PRIORS[jd.role_type]``. On a record with every
-    source revealed this equals :func:`score` exactly.
+    ``{"resume_sections": {name: section}, "platforms": {name: stats}}``
+    (plus ``search_hits`` on the evidence task). Unrevealed inputs take
+    ``PRIORS[jd.role_type]``. On a record with every source revealed this
+    equals :func:`score` exactly. *text_complete* says that every line which
+    could evidence a job skill has been seen (for example after an exhaustive
+    lexical search), so unfound skills are absent.
     """
     revealed = revealed or {}
     platforms = revealed.get("platforms") or {}
@@ -225,14 +263,23 @@ def estimate(revealed: dict[str, Any] | None, jd: JobDescription) -> RubricBreak
     w = TECH_WEIGHTS[jd.role_type]
     technical = sum(w[k] * max(sub[k], 1e-6) ** TECH_POWER for k in PLATFORMS) ** (1.0 / TECH_POWER)
 
-    exp_sec = sections.get("experience")
-    if exp_sec:
-        experience = experience_score(exp_sec["years_experience"], gh["years_active"] if gh else None, jd)
-    else:  # claimed years unknown: the prior, uncapped (GitHub alone says nothing about the claim)
-        experience = experience_score(prior["claimed_years"], None, jd)
+    from recruitenv.resume_text import is_text_record
 
-    sk_sec = sections.get("skills")
-    skills = skill_match(sk_sec.get("skills") or [], jd) if sk_sec else prior["skill_match"]
+    if is_text_record(revealed):
+        skills, claimed = _text_inputs(revealed, jd, text_complete)
+        if claimed is not None:
+            experience = experience_score(claimed, gh["years_active"] if gh else None, jd)
+        else:
+            experience = experience_score(prior["claimed_years"], None, jd)
+    else:
+        exp_sec = sections.get("experience")
+        if exp_sec:
+            experience = experience_score(exp_sec["years_experience"], gh["years_active"] if gh else None, jd)
+        else:  # claimed years unknown: the prior, uncapped (GitHub alone says nothing about the claim)
+            experience = experience_score(prior["claimed_years"], None, jd)
+
+        sk_sec = sections.get("skills")
+        skills = skill_match(sk_sec.get("skills") or [], jd) if sk_sec else prior["skill_match"]
 
     base = jd.weight_technical * technical + jd.weight_experience * experience + jd.weight_growth * growth
     total = base * (SKILL_FLOOR + (1.0 - SKILL_FLOOR) * skills)

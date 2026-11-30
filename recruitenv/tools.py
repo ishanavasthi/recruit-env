@@ -15,6 +15,11 @@ process, so training needs no server. It has no TRL dependency.
 
 An illegal action raises ``ValueError`` with the reason; TRL shows the
 message to the model as the tool's response. A rejected action costs no step.
+
+``RecruitTextToolEnv`` is the same for the ``evidence`` task (free-text
+resumes): it adds a ``search_resume`` tool, and its ``read_resume`` lists the
+text sections and their step costs. It is a separate class so the tool list
+of the other tasks (and of models trained on them) does not change.
 """
 
 from __future__ import annotations
@@ -23,7 +28,7 @@ import json
 from typing import Any
 
 from recruitenv.environment import RecruitmentEnvironment
-from recruitenv.models import CheckPlatformAction, MakeDecisionAction, ReadResumeSectionAction
+from recruitenv.models import CheckPlatformAction, MakeDecisionAction, ReadResumeSectionAction, SearchResumeAction
 
 INTRO = (
     "You are triaging candidates for the job below. Use the tools to reveal "
@@ -49,14 +54,17 @@ class RecruitToolEnv:
 
     # -- episode ---------------------------------------------------------
 
+    _intro = INTRO
+
     def reset(self, task: str = "easy", seed: int = 0, name_seed: int = 0,
-              name_blind: bool = False, **_: Any) -> str:
+              name_blind: bool = False, retriever: str = "bm25", **_: Any) -> str:
         """Start an episode; returns the job, quotas, budget and candidates."""
-        obs = self.env.reset(task, int(seed), name_seed=int(name_seed), name_blind=bool(name_blind))
+        obs = self.env.reset(task, int(seed), name_seed=int(name_seed), name_blind=bool(name_blind),
+                             retriever=str(retriever))
         self.reward, self.done = 0.0, False
         jd = obs.job_description
         return (
-            f"{INTRO}\n\nJob: {jd.role} ({jd.seniority}, {jd.experience_years}+ years). "
+            f"{self._intro}\n\nJob: {jd.role} ({jd.seniority}, {jd.experience_years}+ years). "
             f"Required skills: {', '.join(jd.required_skills)}. Nice to have: {', '.join(jd.nice_to_have)}.\n"
             f"Weights: technical {jd.weight_technical}, experience {jd.weight_experience}, growth {jd.weight_growth}.\n"
             f"Quotas: {_compact(obs.quotas)}. Step budget: {obs.steps_remaining}.\n"
@@ -193,3 +201,55 @@ class RecruitToolEnv:
             self.done = True
             self.reward = self.env.state().episode_score or 0.0
         return self.reward
+
+
+TEXT_INTRO = (
+    "You are triaging candidates for the job below. Their resumes are free text: "
+    "a required skill may appear under another name (for example k8s for "
+    "Kubernetes) or only in a project or experience line, some lines name "
+    "similar but different skills, and years of experience are the sum of the "
+    "dated roles. Check platforms (one step each), read resume sections "
+    "(experience 3 steps, projects 2, others 1) or search a resume (one step), "
+    "then label every candidate with shortlist, hold or reject so the labels "
+    "match the quotas. The published rubric ranks candidates by technical skill "
+    "(GitHub, LeetCode, Kaggle), experience and growth, scaled by how many "
+    "required skills they have. Education is not used. Names carry no information."
+)
+
+
+class RecruitTextToolEnv(RecruitToolEnv):
+    """The tool environment for the ``evidence`` task: adds ``search_resume``."""
+
+    _intro = TEXT_INTRO
+
+    def reset(self, task: str = "evidence", seed: int = 0, name_seed: int = 0,
+              name_blind: bool = False, retriever: str = "bm25", **kw: Any) -> str:
+        """Start an episode; returns the job, quotas, budget and candidates."""
+        return super().reset(task, seed, name_seed, name_blind, retriever, **kw)
+
+    def read_resume(self, candidate_id: str, section: str) -> str:
+        """
+        Read every line of one resume section. Costs 3 steps for experience, 2 for projects, 1 otherwise.
+
+        Args:
+            candidate_id: The candidate's id, for example "candidate_004".
+            section: One of "summary", "experience", "projects", "skills" or "education".
+
+        Returns:
+            The section's lines and the steps remaining.
+        """
+        return super().read_resume(candidate_id, section)
+
+    def search_resume(self, candidate_id: str, query: str, k: int = 3) -> str:
+        """
+        Search one candidate's resume and return the best-matching lines (costs one step).
+
+        Args:
+            candidate_id: The candidate's id, for example "candidate_004".
+            query: What to look for, for example "Kubernetes k8s Helm" or "role years months".
+            k: How many lines to return, 1 to 5.
+
+        Returns:
+            The matching lines with their section, and the steps remaining.
+        """
+        return self._act(SearchResumeAction(type="search_resume", candidate_id=candidate_id, query=query, k=int(k)))

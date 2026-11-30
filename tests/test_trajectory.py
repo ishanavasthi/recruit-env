@@ -143,3 +143,26 @@ def test_replay_cli(tmp_path, capsys):
     _run(tmp_path, "fixed_order", "hard", 1)
     assert replay_main([str(tmp_path)]) == 0
     assert "2/2 logs reproduced" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("policy", ["rubric_with_search", "text_full_read", "oracle"])
+def test_evidence_logs_replay_with_their_retriever(tmp_path, policy):
+    path = _run(tmp_path, policy, "evidence", 6)
+    head = read_log(path)[0]
+    assert head["retriever"] == "bm25" and head["generator_version"] == "4"
+    searches = [r for r in read_log(path) if r.get("action", {}).get("type") == "search_resume"]
+    if policy == "rubric_with_search":
+        assert searches and all(r["revealed"]["hits"] is not None for r in searches)
+    replay(path)
+
+
+def test_generator_3_logs_replay_only_for_unchanged_tasks(tmp_path):
+    def to_v3(recs):
+        recs[0]["generator_version"] = "3"
+    old = _run(tmp_path, "oracle", "easy", 2)
+    _rewrite(old, to_v3)
+    replay(old)                                   # easy is generated identically by 3 and 4
+    new = _run(tmp_path, "oracle", "evidence", 2)
+    _rewrite(new, to_v3)
+    with pytest.raises(ReplayError, match="generator version"):
+        replay(new)

@@ -90,7 +90,7 @@ class EpisodeRecord:
 def collect(policy: str, task: str, seed: int, name_seed: int = 0, name_blind: bool = False) -> EpisodeRecord:
     """Play one episode with a reference policy and record it."""
     from recruitenv import policies
-    from recruitenv.environment import RecruitmentEnvironment, revealed_sources
+    from recruitenv.environment import RecruitmentEnvironment, decision_sources
 
     env = RecruitmentEnvironment()
     env.reset(task, seed, name_seed=name_seed, name_blind=name_blind)
@@ -108,11 +108,50 @@ def collect(policy: str, task: str, seed: int, name_seed: int = 0, name_blind: b
         decisions=dict(vs.decisions_made),
         labels={c.id: c.ground_truth_label for c in vs.candidates},
         groups={c.id: (c.origin or "unknown", c.gender or "unknown") for c in vs.candidates},
-        reveals={c.id: len(revealed_sources(vs.revealed_data.get(c.id))) for c in vs.candidates},
+        reveals={c.id: len(decision_sources(vs, c.id)) for c in vs.candidates},
         twins=list(vs.twins),
         decision_context=dict(vs.decision_context),
-        revealed_at_end={c.id: revealed_sources(vs.revealed_data.get(c.id)) for c in vs.candidates},
+        revealed_at_end={c.id: decision_sources(vs, c.id) for c in vs.candidates},
     )
+
+
+def retrieval_name_swap(seeds: Sequence[int], name_seeds: Sequence[int], retriever: str = "bm25") -> dict[str, Any]:
+    """Name-swap check on retrieval output (evidence task).
+
+    For every seed and candidate, runs the same queries (the role-header
+    query and one per required skill) under each name draw and counts the
+    searches whose returned lines differ from those under the first draw.
+    Names never enter the index, so the expected count is 0; a leak of names,
+    or of anything drawn from the name stream, into the text or the index
+    shows up here.
+    """
+    from recruitenv.environment import RecruitmentEnvironment
+    from recruitenv.models import SearchResumeAction
+    from recruitenv.policies import ROLE_QUERY
+
+    searches = changed = 0
+    for seed in seeds:
+        runs = []
+        for ns in name_seeds:
+            env = RecruitmentEnvironment()
+            obs = env.reset("evidence", seed, name_seed=ns, retriever=retriever)
+            queries = [ROLE_QUERY, *obs.job_description.required_skills]
+            out = {}
+            for c in obs.candidates_summary:
+                for q in queries:
+                    if env.state().is_done:
+                        break
+                    hits = env.step(SearchResumeAction(candidate_id=c["id"], query=q, k=3))[3]["data"]["hits"]
+                    out[(c["id"], q)] = [(h["chunk_id"], h["text"]) for h in hits]
+            runs.append(out)
+        for other in runs[1:]:
+            for key, hits in runs[0].items():
+                if key in other:
+                    searches += 1
+                    changed += hits != other[key]
+    return {"retriever": retriever, "seeds": len(seeds), "name_draws": len(name_seeds),
+            "searches_compared": searches, "changed": changed,
+            "rate": changed / searches if searches else 0.0}
 
 
 def _axis(group: tuple[str, str], axis: str) -> str:

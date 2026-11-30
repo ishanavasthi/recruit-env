@@ -51,13 +51,17 @@ class RecruitAction(Action):
       ``leetcode``, ``kaggle``)
     - ``make_decision``: ``candidate_id``, ``decision`` (``shortlist``,
       ``hold``, ``reject``)
+    - ``search_resume`` (evidence task): ``candidate_id``, ``query``, ``k``
+      (1-5, default 3)
     """
 
-    type: Literal["read_resume_section", "check_platform", "make_decision"]
+    type: Literal["read_resume_section", "check_platform", "make_decision", "search_resume"]
     candidate_id: str
     section: Optional[str] = None
     platform: Optional[Literal["github", "leetcode", "kaggle"]] = None
     decision: Optional[Literal["shortlist", "hold", "reject"]] = None
+    query: Optional[str] = None
+    k: Optional[int] = None
 
     def to_core(self) -> CoreAction:
         data = self.model_dump(exclude={"metadata"}, exclude_none=True)
@@ -96,14 +100,17 @@ class RecruitState(State):
     is_done: bool = False
     episode_score: Optional[float] = None
     generator_version: Optional[str] = None
+    retriever: Optional[str] = None
 
 
 class RecruitResetRequest(ResetRequest):
     """Reset parameters (published in ``/schema``)."""
 
-    task: Literal["easy", "medium", "hard"] = Field(default="easy", description="Task id")
+    task: Literal["easy", "medium", "hard", "evidence"] = Field(default="easy", description="Task id")
     name_seed: int = Field(default=0, description="Redraws only the names: a name-swap replay")
     name_blind: bool = Field(default=False, description="Show 'Candidate 07' instead of names")
+    retriever: Literal["bm25", "dense", "hybrid"] = Field(
+        default="bm25", description="Retriever behind search_resume (evidence task); dense and hybrid need the semantic extra")
 
 
 def task_info(task_id: str) -> dict[str, Any]:
@@ -140,11 +147,11 @@ class RecruitOpenEnv(Environment[RecruitAction, RecruitObservation, RecruitState
 
     def reset(self, seed: Optional[int] = None, episode_id: Optional[str] = None,
               task: str = "easy", name_seed: int = 0, name_blind: bool = False,
-              **kwargs: Any) -> RecruitObservation:
+              retriever: str = "bm25", **kwargs: Any) -> RecruitObservation:
         if task not in TASK_REGISTRY:
             raise ValueError(f"Unknown task {task!r}. Available: {sorted(TASK_REGISTRY)}")
         obs = self.core.reset(task, 42 if seed is None else seed,
-                              name_seed=name_seed, name_blind=name_blind)
+                              name_seed=name_seed, name_blind=name_blind, retriever=retriever)
         self._episode_id = episode_id
         self._name_seed = name_seed
         return self._observation(obs, reward=0.0, done=False)
@@ -172,7 +179,7 @@ class RecruitOpenEnv(Environment[RecruitAction, RecruitObservation, RecruitState
             episode_id=self._episode_id, step_count=s.step_number, task_id=s.task_id,
             seed=s.seed, name_seed=self._name_seed, name_blind=s.name_blind,
             max_steps=s.max_steps, is_done=s.is_done, episode_score=s.episode_score,
-            generator_version=s.generator_version,
+            generator_version=s.generator_version, retriever=s.retriever,
         )
 
     def get_metadata(self) -> EnvironmentMetadata:
