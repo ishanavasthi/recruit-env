@@ -1,10 +1,11 @@
 # Training on RecruitEnv
 
-Two runs of Qwen2.5-0.5B-Instruct on the **easy** task, each on a free Kaggle T4 notebook, and a timing pilot.
+Three runs of Qwen2.5-0.5B-Instruct on the **easy** task, each on a free Kaggle T4 notebook, and a timing pilot.
 
 - **Run 1, GRPO from the instruct model (2026-11-26/27).** Training reward rose from 0.06 to 0.33 and stopped just below the score of shortlisting everyone blind (0.369). The model learned to label the pool without reading. Its episode limits only allowed about 18 of 50 reveals.
 - **Run 2, supervised warm-up on reading demonstrations (2026-11-27/28).** On held-out seeds the model makes 50 accepted reveal calls and decides everyone in every episode, but its labels are no better than chance: 0.27, below the blind line. Reading is learnable by imitation; judging the evidence was not, at this size and with this data.
 - **GRPO timing pilot from the warm-up model (2026-11-28).** One GRPO step takes about 2.3 minutes with 4 rollouts and 3.8 minutes with 8 on a T4, at 5.8–6.7 GB peak memory, and the rollouts still read the whole pool. At that rate, and if episodes stay this length, a full GRPO run after the warm-up would fit in one free Kaggle session. The pilot was too short to say anything about learning.
+- **Run 3, full GRPO from the warm-up model (2026-11-30).** About 7.4 hours of GRPO per arm at two learning rates, then the held-out evaluation of run 2. Neither arm learned: training reward stayed flat, and on held-out seeds both scored below the warm-up model. At 1e-6 the score fell from 0.267 to 0.226 (paired difference −0.037, interval −0.069 to −0.005), mostly because the model started repeating a decision and skipping a candidate; at 3e-6 the protocol collapsed within 60 steps and the score fell to 0.001.
 
 ## Run 1: GRPO from the instruct model
 
@@ -179,7 +180,7 @@ Run 2 left one question open: is GRPO from the warm-up model affordable on a fre
 
 - **Cost.** About 2.3 minutes a step with 4 rollouts and 3.8 with 8, almost all of it generation. At the measured rate, a 9-hour session holds roughly 230 steps of 4 or 140 steps of 8, both about 1,000 training episodes, if episodes stay this length. Run 1 showed that they may not: its episodes grew during training and a short test did not predict the crash. A step of eight rollouts takes 1.6 times as long as a step of four, because generation runs as one batch.
 - **Behaviour.** Rollouts kept the warm-up model's protocol on most steps: 50 accepted reveals and all 10 decisions in every rollout on 8 of 16 and 8 of 10 steps, and no completion cut off at the length limit. The 4-rollout arm's last two steps drifted: step 15 averaged 69 tool calls an episode with 13% failing and took 209 s, and step 16 averaged 47.5 reveals and 7.5 decisions. Training reward stayed where run 2's held-out score was (about 0.27), as expected after so few steps.
-- **Low entropy.** The model's per-token entropy was about 0.005 at TRL's default sampling temperature of 1.0, so rollouts of the same seed differ mainly in a few label choices. The groups still had reward spread on every step, but exploration will be narrow. A higher sampling temperature is the first thing to try if a full run stays flat; `train_grpo.py` has no flag for it yet.
+- **Low entropy.** The model's per-token entropy was about 0.005 at TRL's default sampling temperature of 1.0, so rollouts of the same seed differ mainly in a few label choices. The groups still had reward spread on every step, but exploration will be narrow. A higher sampling temperature looked like the first thing to try if a full run stayed flat. `train_grpo.py` now has `--temperature`, but sampled episodes above 1.0 broke the protocol (see run 3), so run 3 kept 1.0.
 - **Against the earlier pilot's 21-minute step.** That pilot differed in several ways, and this one did not separate their effects. Its model did not end its turns, so its rollouts ran to the 7,000-token episode limit (which counts tool results). The final model ends its turns, generating about 1,660 tokens of its own per episode (TRL's `completions/mean_length`, which excludes tool results; with them a full read is about 6,000). The earlier pilot also ran without the attention fix (now in `train_grpo.py`) and with 2 rollouts per micro-batch instead of 1.
 
 Settings:
@@ -201,15 +202,61 @@ python scripts/kaggle_train.py push --slug recruitenv-grpo-from-sft \
 
 The notebook ran 42 minutes. Per-step logs (time split between rollouts and the update, reward, reveals, decisions, peak memory) for both arms are in [`training/run-2026-11-28-grpo-from-sft/`](training/run-2026-11-28-grpo-from-sft/).
 
-## What the two runs say about the environment
+## Run 3: full GRPO from the warm-up model
+
+GRPO from run 2's plain SFT model on both T4s of one Kaggle notebook, 2026-11-30, then the same held-out evaluation as run 2. The two arms differed only in learning rate.
+
+![Run 3: held-out score, reading and labels, and the GRPO curve](training/run-2026-11-30-grpo-full/warm_start.png)
+
+| | Warm-up model (run 2) | GRPO, learning rate 1e-6 | GRPO, learning rate 3e-6 |
+|---|---|---|---|
+| GRPO steps (time limit 440 minutes) | — | 191 | 60 |
+| Held-out score, mean [95% CI] | 0.267 [0.241, 0.293] | 0.226 [0.199, 0.256] | 0.001 |
+| Paired difference from the warm-up model (97 seeds) | — | −0.037 [−0.069, −0.005] | −0.266 [−0.292, −0.240] |
+| Correct labels per episode (of 10) | 3.5 | 2.8 | 0 |
+| Accepted reveal calls per episode | 50 | 38.5 | 11.2 |
+| Decision calls per episode | 10 | 8.9 | 0 |
+| Episodes that decided all 10 candidates | 97 of 97 | 0 of 100 | 0 of 100 |
+| Share of tool calls that failed | 0 | 14% | 10% |
+| Training reward, last minus first 20 steps (10 at 3e-6) | — | −0.027 [−0.076, +0.026] | −0.030 [−0.103, +0.044] |
+| Peak GPU memory | — | 5.6 GB | 5.8 GB |
+
+- **Learning rate 1e-6: no learning, and the protocol wore down.** Training reward stayed between 0.22 and 0.28 (20-step means) for all 191 steps, with reward spread in every group. Rollouts kept the full read until about step 150; after that, failed tool calls rose to 12–19% and reveals fell to about 40. On held-out seeds, 94 of 100 episodes decided one candidate twice in the final turn and left another undecided, and reveals clustered at 22, 32 or 50, so whole reading turns went missing. Labels did not get better: 31% of decided candidates were labelled correctly, against 35% for the warm-up model.
+- **Learning rate 3e-6: collapse.** Within 10 steps rollouts decided only about 6.5 of 10 candidates and 15% of tool calls failed. Completions then grew until most were cut off at the length limit, steps slowed from about 190 to 1,000 seconds, and by step 60 rollouts made 18 reveals and almost no decision. Every held-out episode stopped at the per-turn token limit without a decision.
+- **What this says about GRPO here.** The group reward spread was real at the start (the warm-up model's rollouts of one seed score differently), but it did not point the policy towards better labels. With a sparse score over 60 tool calls and per-token entropy near 0.005, the updates mainly changed the protocol, and only for the worse. This is one run per setting, so it rules out neither smaller steps over more episodes nor a denser reward.
+
+**Sampling temperature.** The plan was a second arm at a higher sampling temperature. Before the run, sampled episodes from the warm-up model on CPU (seeds 20,001–20,005, 512 tokens per turn) broke the protocol above 1.0: 1 of 1 complete episodes at 1.0, 1 of 3 at 1.2, 0 of 3 at 1.35, 0 of 2 at 1.5 and 0 of 2 at 2.0 (those two runs were stopped early); the failures made no valid tool call on the first turn or ran out of tokens. So the second arm changed the learning rate instead. The episodes are in [`training/run-2026-11-30-grpo-full/temperature_probe.jsonl`](training/run-2026-11-30-grpo-full/temperature_probe.jsonl). This is a handful of episodes, not a measurement of the best temperature.
+
+Settings:
+- 4 rollouts a step (micro-batch 1, gradient accumulation 4), Adafactor, fp16 mixed precision, constant learning rate, sampling temperature 1.0, up to 7,000 completion tokens and 20 tool-calling turns;
+- training seeds from 20,000; GRPO stopped by its 440-minute limit; the model saved every 20 steps and at the end;
+- evaluation as in run 2: seeds 0–99, greedy, a 150-minute limit (both arms finished all 100 seeds); the paired comparison uses the 97 seeds run 2 evaluated;
+- TRL 1.19.0, transformers 5.20.2 and torch 2.11.0 (recorded in `pipeline.json`). Run 2 recorded no versions; run 1 and the timing pilot, before and after it, used these same versions.
+
+The evaluation now asks for the generation cache explicitly, because a model saved after gradient-checkpointed training has `use_cache=False` in its config. On CPU, seed 0 of the warm-up model gives the same episode as run 2's evaluation (score 0.369, 5,238 tokens). Evaluation took about 63 seconds an episode at 1e-6 against 75 in run 2.
+
+Reproduce:
+
+```
+G="--batch-size 1 --precision fp16 --num-generations 4 --grad-accum 4 --episodes 1000 --max-steps 1000 --lr-scheduler constant --save-every 20 --temperature 1.0"
+python scripts/kaggle_train.py push --slug recruitenv-grpo-full --script warm_start.py \
+  --dataset-source <owner>/recruitenv-sft-plain --hard-minutes 660 \
+  --arm "lr1e-6=\"--grpo-args=$G --learning-rate 1e-6\"" --arm "lr3e-6=\"--grpo-args=$G --learning-rate 3e-6\"" \
+  -- --sft-model input:recruitenv-sft-plain --grpo --deadline-minutes 600 --eval-minutes 150
+```
+
+The notebook ran about 9 hours 10 minutes. Per-step logs, the evaluation episodes and the pipeline record for each arm are in [`training/run-2026-11-30-grpo-full/`](training/run-2026-11-30-grpo-full/). The plot and paired summary come from `scripts/warm_start_report.py` on a folder that adds run 2's `eval_base` and `eval_sft` to each arm; the trained weights are not published.
+
+## What the runs say about the environment
 
 - **The score separates reading from judging.** The blind policies measured average at most 0.369 (and pass on 0–4% of seeds); one that reads everything and labels at random scores about 0.27; only a model that weighs the evidence passes. Neither run reached the third kind, and the score says so.
 - **The hard part is the aggregation.** Imitation taught a 0.5B model the whole tool protocol, including 60 calls in the right order, from 1,000 examples. It did not teach it to turn 50 revealed numbers into the rubric's ranking, even when the demonstrations wrote that ranking out.
+- **The episode score is too sparse a signal for GRPO at this scale.** About 1,000 rollouts from the warm-up model moved the protocol (for the worse) but not the labels. The reward does give a group spread, so the signal exists; it does not say which of 60 calls made the difference.
 
 ## Next steps (not done here)
 
 - **Teach the aggregation with a denser signal.** For example SFT on the ranking line alone, with many more examples than episodes, or a reward on the ranking's rank correlation before the decisions.
 - **A larger model** (1.5B–3B with LoRA) for the same SFT. This needs a GPU with more memory or LoRA plus the attention fix above.
-- **A full GRPO run from the SFT model.** At the pilot's rate it would fit in one free Kaggle session (about 1,000 training episodes) if episodes stay this length. Follow it with the same held-out evaluation as run 2. Watch the low entropy, and add a temperature flag in case the reward stays flat.
+- **A denser reward for GRPO.** Run 3 suggests the sparse episode score does not reach the labels. Options: reward each decision against the rubric's label, or penalise malformed and repeated calls, so the protocol does not drift while the labels are learned.
 - **Medium and hard**, where the budget does not cover a full read, so choosing what to read matters.
 - **Run 1's failed tool calls.** Save rollouts (`--log-completions`) to find out why most late calls failed.
