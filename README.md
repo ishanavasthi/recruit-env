@@ -420,7 +420,7 @@ A rejected action (unknown candidate, second decision for a candidate) costs no 
 
 ## Training
 
-Two runs of Qwen2.5-0.5B-Instruct on easy, each on a free Kaggle T4, and a timing pilot ([write-up](docs/results/training.md)).
+Three runs of Qwen2.5-0.5B-Instruct on easy, each on a free Kaggle T4, and a timing pilot ([write-up](docs/results/training.md)).
 
 **Run 1: GRPO from the instruct model,** 168 steps:
 
@@ -437,7 +437,13 @@ Two runs of Qwen2.5-0.5B-Instruct on easy, each on a free Kaggle T4, and a timin
 - **Judging did not.** Labels are at chance (3.5 of 10 correct), so the score is 0.27, below shortlisting everyone (0.369). Demonstrations that wrote out the rubric ranking before deciding did not help: the model wrote rankings unrelated to the evidence.
 - The score separates the three kinds of policy: blind labelling (the blind policies measured average at most 0.369), reading then guessing (about 0.27), and reading then weighing the evidence (the rubric heuristic, 0.999).
 
-**GRPO timing pilot from the warm-up model:** about 2.3 minutes a step with 4 rollouts (3.8 with 8) at under 7 GB on a T4, with rollouts that keep reading the whole pool. At that rate a full GRPO run after the warm-up would fit in one free Kaggle session, if episodes stay this length; it has not been run.
+**GRPO timing pilot from the warm-up model:** about 2.3 minutes a step with 4 rollouts (3.8 with 8) at under 7 GB on a T4, with rollouts that keep reading the whole pool.
+
+**Run 3: full GRPO from the warm-up model,** about 7.4 hours per arm at two learning rates, then run 2's held-out seeds:
+
+- **No learning.** Training reward stayed flat in both arms.
+- **The protocol wore down instead.** At learning rate 1e-6 the held-out score fell from 0.267 to 0.226 (paired difference −0.037, interval −0.069 to −0.005): the model began deciding one candidate twice and skipping another, and read less, while its labels did not improve. At 3e-6 the protocol collapsed within 60 steps (score 0.001).
+- The sparse episode score over 60 tool calls did not reach the labels; a denser reward is the next step.
 
 ---
 
