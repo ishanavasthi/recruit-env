@@ -65,6 +65,9 @@ def paired(a: dict, b: dict) -> dict | None:
 def load_arm(folder: Path) -> dict:
     arm = {"name": folder.name, "pipeline": json.loads((folder / "pipeline.json").read_text()),
            "evals": {key: load_eval(folder / key) for key, _ in STAGES}}
+    info = folder / "grpo" / "run_info.json"
+    if info.exists():
+        arm["grpo_rollouts"] = json.loads(info.read_text())["args"].get("num_generations")
     curve = folder / "grpo" / "reward_curve.csv"
     if curve.exists():
         rows = list(csv.DictReader(curve.open()))
@@ -109,6 +112,14 @@ def summarise(arm: dict, base: dict | None, blind: float | None) -> dict:
     return out
 
 
+def arm_label(arm: dict) -> str:
+    """Legend text: the arm's folder name when GRPO started from a given SFT model, else the SFT variant."""
+    args = arm["pipeline"]["args"]
+    if args.get("sft_model"):
+        return f"GRPO arm {arm['name']} (same SFT model)"
+    return "SFT with ranking line" if args.get("ranking") else "plain SFT"
+
+
 def plot(arms: list[dict], base: dict | None, refs: dict, path: Path, task: str) -> None:
     import matplotlib
 
@@ -131,8 +142,7 @@ def plot(arms: list[dict], base: dict | None, refs: dict, path: Path, task: str)
             if key == "eval_base":
                 points = [(0.0, base, "#6b6b66", "instruct model (shared start)")]
             else:
-                points = [((j - (len(arms) - 1) / 2) * width, a["evals"][key], c,
-                           "SFT with ranking line" if a["pipeline"]["args"].get("ranking") else "plain SFT")
+                points = [((j - (len(arms) - 1) / 2) * width, a["evals"][key], c, arm_label(a))
                           for j, (a, c) in enumerate(zip(arms, COLOURS))]
             for off, ev, c, label in points:
                 if ev is None:
@@ -177,7 +187,8 @@ def plot(arms: list[dict], base: dict | None, refs: dict, path: Path, task: str)
             cx.plot(arm["grpo_step"], r, color=c, alpha=0.25, lw=0.8)
             cx.plot(arm["grpo_step"], smooth, color=c, lw=2)
         cx.set_title("GRPO training reward after SFT", fontsize=10)
-        cx.set_xlabel("step (one fresh training seed, 8 rollouts)", fontsize=9)
+        rollouts = sorted({a.get("grpo_rollouts") for a in arms if a.get("grpo_rollouts")})
+        cx.set_xlabel(f"step (one fresh training seed, {'/'.join(map(str, rollouts)) or '?'} rollouts)", fontsize=9)
         cx.set_ylabel("episode score (trailing 10-step mean)", fontsize=9)
         cx.set_ylim(-0.02, 1.05)
         cx.spines[["top", "right"]].set_visible(False)
