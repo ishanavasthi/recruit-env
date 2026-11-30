@@ -15,8 +15,14 @@ alias table that also generated the text: an upper reference, not a
 retriever. The decoy rate is, for required skills a candidate lacks but has a
 decoy line for, the share of searches whose top line is the decoy.
 
+A random ranking of the candidate's lines (expected value) is the chance
+baseline.
+
 **End to end.** The task score of reference policies on the same seeds, with
-and without search, per retriever.
+and without search, per retriever, plus an ablation of the search policy's
+absence inference. A budget sweep (60, 70, 80 steps) on seeds 1000-1199,
+where the budget was chosen, shows how the comparison with reading depends on
+the budget.
 
 Intervals: 95% bootstrap over seeds (every candidate and query of a seed
 resampled together), 1,000 resamples; differences are paired on seeds.
@@ -42,6 +48,9 @@ from recruitenv.environment import RecruitmentEnvironment  # noqa: E402
 from recruitenv.retrieval import Index  # noqa: E402
 
 RETRIEVERS = ("bm25", "dense", "hybrid")
+CHANCE = "random ranking (expected)"
+SWEEP_SEEDS = range(1000, 1200)
+SWEEP_BUDGETS = (60, 70, 80)
 BOOT = 1000
 STRATA = ("skills list, canonical", "skills list, alias", "bullet, canonical", "bullet, alias")
 
@@ -78,7 +87,8 @@ def retrieval_rows(seeds: range) -> list[dict[str, Any]]:
                     continue
                 ranking = {r: idx[r].search(c.id, skill, n_all) for r in RETRIEVERS}
                 ranking["bm25 + alias table"] = idx["bm25"].search(c.id, " ".join(resume_text.surface_forms(skill)), n_all)
-                row: dict[str, Any] = {"seed": seed, "candidate": c.id, "skill": skill}
+                row: dict[str, Any] = {"seed": seed, "candidate": c.id, "skill": skill,
+                                       "n_lines": len(c.resume_text)}
                 if rel:
                     i = rel[0]
                     row["stratum"] = _stratum(chunk_at[i].text, chunk_at[i].section, skill)
@@ -99,6 +109,21 @@ def _boot_mean(values_by_seed: dict[int, list[float]], rng: np.random.Generator)
     return point, [float(np.percentile(est, 2.5)), float(np.percentile(est, 97.5))]
 
 
+def _chance(n: int, name: str) -> float:
+    """Expected metric when the relevant line is at a uniformly random rank among *n*."""
+    if name == "recall@1":
+        return 1.0 / n
+    if name == "recall@3":
+        return min(3, n) / n
+    return sum(1.0 / r for r in range(1, min(5, n) + 1)) / n
+
+
+def _value(row: dict[str, Any], retriever: str, metric: str) -> float:
+    if retriever == CHANCE:
+        return _chance(row["n_lines"], metric)
+    return _metric(row["rank"][retriever], metric)
+
+
 def _metric(rank: int | None, name: str) -> float:
     if name == "recall@1":
         return float(rank is not None and rank <= 1)
@@ -109,7 +134,7 @@ def _metric(rank: int | None, name: str) -> float:
 
 def retrieval_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     rng = np.random.default_rng(0)
-    names = [*RETRIEVERS, "bm25 + alias table"]
+    names = [*RETRIEVERS, "bm25 + alias table", CHANCE]
     out: dict[str, Any] = {"queries": sum("rank" in r for r in rows), "by_retriever": {}, "by_stratum": {},
                            "paired_differences": {}, "decoy_top1": {}}
     ranked = [r for r in rows if "rank" in r]
@@ -117,14 +142,14 @@ def retrieval_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         for name in names:
             by_seed: dict[int, list[float]] = {}
             for r in ranked:
-                by_seed.setdefault(r["seed"], []).append(_metric(r["rank"][name], metric))
+                by_seed.setdefault(r["seed"], []).append(_value(r, name, metric))
             point, ci = _boot_mean(by_seed, rng)
             out["by_retriever"].setdefault(name, {})[metric] = {"value": point, "ci": ci}
             for stratum in STRATA:
                 sub = [r for r in ranked if r["stratum"] == stratum]
                 by_s: dict[int, list[float]] = {}
                 for r in sub:
-                    by_s.setdefault(r["seed"], []).append(_metric(r["rank"][name], metric))
+                    by_s.setdefault(r["seed"], []).append(_value(r, name, metric))
                 point, ci = _boot_mean(by_s, rng) if by_s else (float("nan"), [float("nan")] * 2)
                 cell = out["by_stratum"].setdefault(stratum, {"queries": len(sub)})
                 cell.setdefault(name, {})[metric] = {"value": point, "ci": ci}
@@ -137,7 +162,7 @@ def retrieval_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
                 "value": point, "ci": ci, "excludes_zero": ci[0] > 0 or ci[1] < 0}
     decoy_rows = [r for r in rows if "decoy_top1" in r]
     out["decoy_queries"] = len(decoy_rows)
-    for name in names:
+    for name in names[:-1]:
         by_seed = {}
         for r in decoy_rows:
             by_seed.setdefault(r["seed"], []).append(float(r["decoy_top1"][name]))
@@ -164,6 +189,8 @@ def _policies() -> dict[str, tuple[Callable, str]]:
     for r in RETRIEVERS:
         out[f"search, canonical queries, {r}"] = (functools.partial(policies.rubric_with_search, expand=False), r)
         out[f"search, alias-table queries, {r}"] = (policies.rubric_with_search, r)
+    out["search, alias-table queries, bm25, no absence inference"] = (
+        functools.partial(policies.rubric_with_search, infer_absence=False), "bm25")
     return out
 
 
@@ -201,6 +228,8 @@ def end_to_end(seeds: range, threshold: float) -> dict[str, Any]:
         ("search, alias-table queries, bm25", "search, alias-table queries, dense"),
         ("search, alias-table queries, bm25", "search, canonical queries, bm25"),
         ("full read, fixed order", "platforms only (no text)"),
+        ("search, alias-table queries, bm25", "search, alias-table queries, bm25, no absence inference"),
+        ("search, alias-table queries, bm25, no absence inference", "search, alias-table queries, dense"),
     ]
     diffs = {}
     for a, b in pairs:
@@ -209,6 +238,48 @@ def end_to_end(seeds: range, threshold: float) -> dict[str, Any]:
         ci = [float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))]
         diffs[f"{a} vs {b}"] = {"diff": float(d.mean()), "ci": ci, "excludes_zero": ci[0] > 0 or ci[1] < 0}
     return {"seeds": n, "threshold": threshold, "policies": table, "paired_differences": diffs}
+
+
+def budget_sweep() -> dict[str, Any]:
+    """Search against reading at several budgets, on the seeds the budget was chosen on."""
+    import dataclasses
+
+    from recruitenv import tasks as task_module
+
+    base = task_module.TASK_REGISTRY["evidence"]
+    rng = np.random.default_rng(2)
+    pols = {
+        "search, canonical queries, bm25": functools.partial(policies.rubric_with_search, expand=False),
+        "search, alias-table queries, bm25": policies.rubric_with_search,
+        "adaptive reads (rubric_heuristic)": policies.rubric_heuristic,
+        "full read, fixed order": policies.text_full_read,
+        "platforms only (no text)": policies.platforms_only,
+    }
+    out: dict[str, Any] = {"seeds": [SWEEP_SEEDS.start, SWEEP_SEEDS.stop - 1], "budgets": {}}
+    try:
+        for budget in SWEEP_BUDGETS:
+            task_module.TASK_REGISTRY["evidence"] = dataclasses.replace(base, max_steps=budget)
+            sc = {}
+            for label, pol in pols.items():
+                vals = []
+                for seed in SWEEP_SEEDS:
+                    env = RecruitmentEnvironment()
+                    env.reset("evidence", seed)
+                    pol(env)
+                    vals.append(env.state().episode_score)
+                sc[label] = np.array(vals)
+            row: dict[str, Any] = {"means": {k: float(v.mean()) for k, v in sc.items()}, "vs_reading": {}}
+            draws = rng.integers(0, len(SWEEP_SEEDS), size=(BOOT, len(SWEEP_SEEDS)))
+            for label in ("search, canonical queries, bm25", "search, alias-table queries, bm25"):
+                d = sc[label] - sc["adaptive reads (rubric_heuristic)"]
+                m = d[draws].mean(1)
+                ci = [float(np.percentile(m, 2.5)), float(np.percentile(m, 97.5))]
+                row["vs_reading"][label] = {"diff": float(d.mean()), "ci": ci, "excludes_zero": ci[0] > 0 or ci[1] < 0}
+            out["budgets"][str(budget)] = row
+            print(f"  budget {budget}: " + ", ".join(f"{k} {v:.3f}" for k, v in row["means"].items()), flush=True)
+    finally:
+        task_module.TASK_REGISTRY["evidence"] = base
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -222,7 +293,7 @@ def _ci(ci: list[float]) -> str:
 
 def to_markdown(result: dict[str, Any]) -> str:
     p, r, e = result["provenance"], result["retrieval"], result["end_to_end"]
-    names = [*RETRIEVERS, "bm25 + alias table"]
+    names = [*RETRIEVERS, "bm25 + alias table", CHANCE]
     lines = [
         "# Retrieval on the evidence task",
         "",
@@ -235,7 +306,9 @@ def to_markdown(result: dict[str, Any]) -> str:
         f"{r['queries']} queries: for every candidate and every job skill it has, the skill's canonical "
         "name as the query, and the line that carries the skill as the relevant result. "
         "`bm25 + alias table` expands the query with the published alias table that also wrote the "
-        "text, so it is an upper reference rather than a retriever.",
+        "text, so it is an upper reference rather than a retriever. The random ranking is the chance "
+        "baseline (a resume has about a dozen lines). Overall recall mostly reflects the mix of "
+        "canonical and alias lines the generator writes (59% canonical); see the breakdown below.",
         "",
         "| Retriever | recall@1 | recall@3 | MRR@5 |",
         "|---|---|---|---|",
@@ -257,7 +330,7 @@ def to_markdown(result: dict[str, Any]) -> str:
     lines += ["", f"### Decoys ({r['decoy_queries']} queries for a required skill the candidate lacks, "
               "where a decoy line names a near-miss)", "",
               "Share of searches whose top line is the decoy:", "", "| Retriever | Decoy at rank 1 |", "|---|---|"]
-    for name in names:
+    for name in names[:-1]:
         lines.append(f"| {name} | {r['decoy_top1'][name]['value']:.3f} {_ci(r['decoy_top1'][name]['ci'])} |")
     lines += ["", "## End to end: task score with and without search", "",
               f"{e['seeds']} seeds, budget 70 steps, pass line {e['threshold']}.", "",
@@ -267,6 +340,15 @@ def to_markdown(result: dict[str, Any]) -> str:
     lines += ["", "| Paired difference | Mean [95% CI] | Interval excludes 0 |", "|---|---|---|"]
     for pair, m in e["paired_differences"].items():
         lines.append(f"| {pair} | {m['diff']:+.3f} {_ci(m['ci'])} | {'yes' if m['excludes_zero'] else 'no'} |")
+    sw = result["budget_sweep"]
+    lines += ["", f"## Budget sweep (seeds {sw['seeds'][0]}–{sw['seeds'][1]}, where the budget was chosen)", "",
+              "| Budget | Platforms only | Full read | Adaptive reads | Search, canonical, bm25 | Search, alias table, bm25 "
+              "| Canonical search − adaptive reads [95% CI] |", "|---|---|---|---|---|---|---|"]
+    for b, row in sw["budgets"].items():
+        m, v = row["means"], row["vs_reading"]["search, canonical queries, bm25"]
+        lines.append(f"| {b} | {m['platforms only (no text)']:.3f} | {m['full read, fixed order']:.3f} "
+                     f"| {m['adaptive reads (rubric_heuristic)']:.3f} | {m['search, canonical queries, bm25']:.3f} "
+                     f"| {m['search, alias-table queries, bm25']:.3f} | {v['diff']:+.3f} {_ci(v['ci'])} |")
     lines.append("")
     return "\n".join(lines)
 
@@ -290,6 +372,7 @@ def main() -> None:
                        "dense_model": DENSE_MODEL, "dense_revision": DENSE_REVISION},
         "retrieval": retrieval_summary(rows),
         "end_to_end": end_to_end(seeds, TASK_REGISTRY["evidence"].success_threshold),
+        "budget_sweep": budget_sweep(),
     }
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

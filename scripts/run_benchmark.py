@@ -121,6 +121,8 @@ def main(argv: list[str] | None = None) -> int:
         client = inference.make_client()
     elif args.agent not in policies.POLICIES:
         ap.error(f"unknown agent {args.agent!r}; policies: {sorted(policies.POLICIES)}")
+    if args.agent in policies.TEXT_POLICIES and any(t != "evidence" for t in args.tasks.split(",")):
+        ap.error(f"{args.agent} needs free-text resumes: use --tasks evidence")
 
     meta = {
         "agent": args.agent, "kind": kind if model else "policy", "model": model or None,

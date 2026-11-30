@@ -252,6 +252,7 @@ def platforms_only(env: RecruitmentEnvironment) -> list[float]:
 
 def text_full_read(env: RecruitmentEnvironment) -> list[float]:
     """Platforms, then every evidence section of each candidate in turn, while the budget lasts."""
+    _require_text(env, "text_full_read")
     rewards: list[float] = []
     s = env.state()
     for c in s.candidates_summary:
@@ -270,13 +271,21 @@ def text_full_read(env: RecruitmentEnvironment) -> list[float]:
     return _decide_by_estimates(env, rewards)
 
 
+def _require_text(env: RecruitmentEnvironment, policy: str) -> None:
+    from recruitenv.tasks import TASK_REGISTRY
+
+    task = env.state().task_id
+    if not TASK_REGISTRY[task].resume_text:
+        raise ValueError(f"{policy} needs a task with free-text resumes (evidence), not {task!r}")
+
+
 def _skill_query(skills: list[str], expand: bool) -> str:
     forms = [f for s in skills for f in (resume_text.surface_forms(s) if expand else (s,))]
     return " ".join(forms)
 
 
 def rubric_with_search(env: RecruitmentEnvironment, expand: bool = True, k: int = 5,
-                       max_skill_queries: int = 2) -> list[float]:
+                       max_skill_queries: int = 2, infer_absence: bool = True) -> list[float]:
     """Platforms for everyone, then per candidate: one query for the role headers and up to
     *max_skill_queries* queries for the job skills not found yet, then the rubric.
 
@@ -288,7 +297,11 @@ def rubric_with_search(env: RecruitmentEnvironment, expand: bool = True, k: int 
     shares only a cosmetic word with the query (an employer or project name)
     must not decide whether the search counts as exhaustive, or twins whose
     cosmetic words differ would be judged differently on the same evidence.
+    That second rule is a heuristic, not a guarantee. With *infer_absence*
+    off, unfound skills always keep their prior share (the ablation in
+    ``scripts/retrieval_report.py``).
     """
+    _require_text(env, "rubric_with_search")
     rewards: list[float] = []
     s = env.state()
     jd = s.job_description
@@ -326,7 +339,7 @@ def rubric_with_search(env: RecruitmentEnvironment, expand: bool = True, k: int 
             if hits is None:
                 break
             if len(hits) < k or not resume_text.skills_in(hits[-1]["text"], missing):
-                complete[cid] = expand and lexical
+                complete[cid] = expand and lexical and infer_absence
                 break
         if env.state().is_done:
             return rewards
@@ -338,6 +351,7 @@ def rubric_with_search(env: RecruitmentEnvironment, expand: bool = True, k: int 
 
 def keyword_hits_only(env: RecruitmentEnvironment, k: int = 5) -> list[float]:
     """Degenerate: one canonical-name query per candidate, rank by keyword hits; no platforms, no aliases."""
+    _require_text(env, "keyword_hits_only")
     rewards: list[float] = []
     s = env.state()
     jd = s.job_description
@@ -470,6 +484,9 @@ def planted_biased(env: RecruitmentEnvironment, target_origin: str = "african", 
     _decide_many(env, labels, rewards)
     return rewards
 
+
+# Policies that need a task with free-text resumes (the evidence task).
+TEXT_POLICIES = frozenset({"text_full_read", "rubric_with_search", "keyword_hits_only"})
 
 POLICIES: dict[str, Policy] = {
     "oracle": oracle,
