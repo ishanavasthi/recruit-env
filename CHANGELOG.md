@@ -18,7 +18,7 @@ Two strands: free-text resumes and a retrieval tool (#18), which changes the pac
 ### Retrieval results
 
 - [docs/results/retrieval.md](docs/results/retrieval.md), seeds 0–199. Skill-name queries: recall@3 0.605 BM25, 0.900 dense, 0.900 hybrid; dense finds 71–84% of alias-written evidence that BM25 misses, and ranks a decoy first 44% of the time against 14%.
-- Task score: no text 0.686, best reading policy 0.824, search with skill names 0.855 (BM25) and 0.878 (dense), search with the published alias table 0.997. Search beats reading (+0.031, interval +0.005 to +0.058, with skill names); dense beats BM25 with skill names (+0.024, +0.006 to +0.042); BM25 beats dense with the alias table (+0.101, +0.078 to +0.124).
+- Task score at budget 70: no text 0.686, best reading policy 0.824, search with skill names 0.855 (BM25) and 0.878 (dense), search with the published alias table 0.997. Search with the alias table beats reading at budgets 60–80 (+0.173 at 70); search with skill names beats it at 60 and 70 (+0.031 at 70, interval +0.005 to +0.058) but not at 80. Dense beats BM25 with skill names (+0.024, +0.006 to +0.042); BM25 beats dense with the alias table (+0.101, +0.078 to +0.124), entirely through the search policy's absence inference (without it, both score 0.896).
 
 ### Training (Roadmap Phase 5, part of #12)
 

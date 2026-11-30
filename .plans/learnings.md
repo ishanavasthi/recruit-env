@@ -12,6 +12,8 @@ Newest first.
   - Multi-step actions break policies that reserve budget assuming each action costs one step; they need the action's cost before acting.
   - `model2vec`'s `from_pretrained` has no revision argument: pin with `huggingface_hub.snapshot_download(revision=...)` and load the local path.
   - Keyword ranking with no platforms uses real evidence (skills are a rubric input), so like blind quota filling it passes a few seeds (2 of 200); bound it rather than require it to fail every seed.
+  - Check an explanation with an ablation before writing it down. "BM25 beats dense because a short lexical result list proves absence" held: with that inference off, the two tie (0.896 each). And check a comparison at more than one budget: search with skill names beats adaptive reading at 60 and 70 steps but not at 80.
+  - `pgrep -f pattern` inside a `bash -c` loop matches the loop's own command line, so a "wait until the process is gone" loop never ends. Wait on the process itself (run it in the background) instead.
 - **Takeaway:** measure retrieval separately from the score, and by how the evidence is written. The overall recall mostly reflects the mix of canonical and alias lines the generator chose; the per-stratum table shows what each retriever can and cannot find.
 
 ## 2026-11-28: GRPO from the warm-up model is affordable on a T4

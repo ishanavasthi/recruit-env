@@ -6,76 +6,78 @@ Decisions marked **(owner)** came from the owner. Decisions marked **(builder)**
 
 ## Intent
 
-Today a candidate's resume is one templated sentence and an exact-match skills list, so an agent never has to *find* evidence in text. This adds a task in which the two text-borne rubric inputs (skills and years of experience) are spread across a multi-section free-text resume, written with aliases and mixed with decoys, and a `search_resume` action that retrieves passages for one step. It measures retrieval on its own (recall@k, MRR per retriever) and end to end (task score with and without search).
+Today a candidate's resume is one templated sentence and an exact-match skills list, so an agent never has to *find* evidence in text. This adds a task in which the two text-borne rubric inputs (skills and years of experience) are spread across a multi-section free-text resume, written with aliases and mixed with decoys, and a `search_resume` action that retrieves lines for one step. It measures retrieval on its own (recall@k, MRR per retriever) and end to end (task score with and without search).
 
 ## Decisions
 
-1. **A new task, `evidence`, not a flag (owner, recommended in the handoff).** `easy`, `medium` and `hard` keep their generation byte for byte, so the baseline table and every committed log stay comparable. A flag would split every result row.
-2. **Full reads stay, but cost steps in proportion to length (owner, recommended).** Reading a text section costs `ceil(chunks / 2)` steps, so search is the cheaper way to read, not the only way. A platform check still costs one step.
-3. **BM25 in the numpy core; embeddings behind a `[semantic]` extra (owner, recommended).** The core keeps only `pydantic` and `numpy`. The extra uses `model2vec` (static embeddings, no torch) with `minishlab/potion-base-8M` pinned to revision `bf8b056651a2c21b8d2565580b8569da283cab23`. Retrievers: `bm25`, `dense`, `hybrid` (reciprocal-rank fusion of the two, k = 60). The retriever is a `reset()` argument, kept in the episode state and the log header.
-4. **#2 stays out of scope (owner, recommended).** The dense index could later serve as #2's embedding ranker.
-5. **No committed embedding cache (builder).** CI does not install the extra; the dense tests skip without it. The retrieval report is generated locally with the pinned model and committed as JSON and Markdown. Reason: a cache for 200 seeds is about 30 MB of floats, and the model itself is small and pinned.
+The issue's four open questions:
+
+1. **A new task, `evidence`, not a flag (owner).** `easy`, `medium` and `hard` keep their generation byte for byte, so the baseline table and every committed log stay comparable. A flag would split every result row.
+2. **Full reads stay, but cost more steps (owner).** Reading a text section costs a fixed number of steps set by its usual length: experience 3, projects 2, the others 1. Search is the cheaper way to read, not the only way. A platform check still costs one step. Fixed costs rather than `ceil(lines / 2)` (builder): an agent can know a read's cost before taking it, from the task's published `read_costs`, without a new observation field (which would change every committed log's hashes).
+3. **BM25 in the numpy core; embeddings behind a `[semantic]` extra (owner).** The core keeps only `pydantic` and `numpy`. The extra uses `model2vec==0.11.0` (static embeddings, no torch) with `minishlab/potion-base-8M` pinned to revision `bf8b056651a2c21b8d2565580b8569da283cab23` (fetched with `huggingface_hub.snapshot_download`, since `model2vec` takes no revision argument). Retrievers: `bm25`, `dense`, `hybrid` (reciprocal-rank fusion, k = 60). The retriever is a `reset()` argument, kept in the episode state and the log header. No committed embedding cache (builder): CI does not install the extra and the dense tests skip without it; a cache for 200 seeds would be about 30 MB of floats, and the model is small and pinned.
+4. **#2 stays out of scope (owner).** The dense index could later serve as #2's embedding ranker.
 
 ### The text (builder)
 
-- **Generated from templates and alias tables, from its own random stream** `(seed, pool size, attempt, TAG_TEXT)`. No LLM, no network, same seed, same bytes. Names never appear in the text.
-- **Sections:** `summary` (1 chunk), `experience` (1 to 4 dated roles, each a header chunk plus 1 to 2 bullets), `projects` (2 to 3 chunks), `skills` (1 chunk), `education` (1 chunk). A chunk is one line; it is the unit of retrieval.
-- **Planted evidence.** Every job skill (required or nice-to-have) the candidate has is written once, in one of: the skills list under its canonical name; the skills list under an alias; an experience bullet; a project bullet. Aliases come from a published table (`ALIASES`, for example `k8s` for Kubernetes, `PostgreSQL` for SQL). Years of experience are the sum of the dated roles, each header stating its own span ("Mar 2019 to Jun 2021, 2 years 3 months"); the rubric input is `round(total months / 12, 1)`, which reproduces the generator's claimed years exactly (the months are rounded to the nearest month, an error under 0.05 years).
-- **Decoys.** For job skills the candidate lacks, some bullets mention a near-miss from a published table (`DECOYS`, for example `NoSQL` for SQL, `DevOps` for MLOps, `UI design` for System Design). They never match a skill under the matching rule. Fluff bullets carry no skill at all.
-- **The matching rule is public:** a chunk evidences a skill when the skill's canonical name or one of its aliases appears in it as a whole token sequence (lowercase; tokens are runs of letters and digits). Reading the whole resume with this rule gives exactly the rubric's skills and years, which a test checks for every candidate of 200 seeds per role.
-- **The rubric does not change.** Labels come from the same structured record as before; the text only changes what the agent must find. `rubric.estimate` accepts a text record (sections read and search hits) and parses it with the public rule, so every existing policy works on the new task.
+- **Generated from templates and alias tables.** The structure of a resume (where each skill is planted, which alias or decoy, the role spans) comes from a stream keyed by `(seed, pool size, structural key)`; the cosmetic words (employers, titles, project names) from a stream keyed by the candidate's position. A twin shares its source's structural key. No model, no network, same seed, same bytes. Names never appear in the text.
+- **Sections:** `summary` (1 line), `experience` (1 to 4 dated roles, each a header line plus bullets), `projects` (2 or more lines), `skills` (1 line), `education` (1 line). A line is the unit of retrieval.
+- **Planted evidence.** Every job skill (required or nice-to-have) the candidate has is written once: in the skills list under its name (35%) or an alias (15%), or in an experience (30%) or project (20%) line, by alias 60% of the time. Aliases come from a published table (`ALIASES`, for example `k8s` for Kubernetes, `PostgreSQL` for SQL). Years of experience are the sum of the dated roles; each header states "Role i of n" and its own span; the rubric input is `round(total months / 12, 1)`, which reproduces the generator's claimed years exactly.
+- **Decoys.** For a required skill the candidate lacks, half the time a line names a near-miss from a published table (`DECOYS`, for example `NoSQL` for SQL, `DevOps` for MLOps, `UI design` for System Design). Decoys never match under the matching rule. Fluff lines carry no skill.
+- **The matching rule is public:** a line evidences a skill when the skill's name or an alias appears in it as a whole token sequence (lowercase; tokens are runs of letters and digits). Reading the whole resume with this rule gives exactly the rubric's skills and years; a test checks every candidate of seeds 0–99 (all four roles), and a probe checked 400 seeds.
+- **The rubric does not change.** Labels come from the same structured record as before. `rubric.estimate` accepts a text record (sections read and search hits).
+- **Partial evidence (builder).** A job skill counts once a line evidences it. An unfound skill counts as absent once every evidence section is read in full, or when the caller says its search was exhaustive (`text_complete`), and otherwise keeps its prior share (`SKILL_PRIOR_REQUIRED` 0.5, `SKILL_PRIOR_NICE` 0.35, the generator's means). Claimed years are exact once every role header is seen; with only some seen, the larger of their sum and the prior. Reason: without priors, a policy that searched would score below one that read nothing, purely from the asymmetry between a lower bound and a prior.
 
 ### The action
 
-- `{"type": "search_resume", "candidate_id": ..., "query": ..., "k": 3}`: the top-k chunks (k from 1 to 5) of that candidate's resume, each with section, chunk id and text, ranked by the episode's retriever. Costs one step. Scores are not returned, so replay does not depend on floating point across machines.
-- Rejected without cost: an unknown candidate, a task without text, a query with no indexable token, `k` out of range.
-- The index is built at `reset` over every candidate's chunks (BM25 statistics are pool-wide, so a small resume does not distort them). It holds no names: the generator never writes one, and a test checks the text against every name in the table.
-- Exposed in `recruitenv/tools.py` (`search_resume(candidate_id, query, k)`), the OpenEnv adapter (flat action fields `query`, `k`) and the server schema.
+- `{"type": "search_resume", "candidate_id": ..., "query": ..., "k": 3}`: the top-k lines (k from 1 to 5) of that candidate's resume, each with section, line id and text, ranked by the episode's retriever. Costs one step. Scores are not returned, so replay does not depend on floating point across machines; dense scores are rounded to 6 decimals before ranking and ties are broken by position.
+- Rejected without cost: an unknown candidate, a task without text, a query with no indexable word, `k` out of range.
+- The index is built at `reset` over every candidate's lines; BM25 statistics are pool-wide. **BM25 ignores a short list of function words** (`a`, `the`, `with`, `using`, ...; builder): without it, cosmetic words decided whether a search returned fewer than k lines (see the twin gate below).
+- Exposed in `recruitenv/tools.py` as `RecruitTextToolEnv.search_resume` (a subclass, so the tool list of the other tasks and of models trained on them is unchanged), the OpenEnv adapter (flat action fields `query`, `k`; reset field `retriever`) and the server schema.
 
 ### Task `evidence`
 
-- 10 candidates, quotas 3/4/3, scored like `easy` (decision accuracy with shortlists weighted 2x, exact shortlist, twin gate).
-- **Budget below a full read**, set from measurement: large enough to check the three platforms and decide everyone and search a few times per candidate, too small to read every resume in full.
+- 10 candidates, quotas 3/4/3, scored like `easy` (decision accuracy with shortlists weighted 2x, exact shortlist, twin gate). Same pools as `easy` for the same seed (same quotas), plus the text.
+- **Budget 70 (builder, measured on seeds 1000–1199):** platforms and decisions take 40; a role query and up to two skill queries per candidate fit; a full read of every resume (70 more) does not.
 
 ### Twin gate for text
 
-Twins share every rubric input and get the same text structure (same planted chunks in the same places, same aliases and decoys); only cosmetic tokens differ (employer, title, project and school names). The same query can still return different chunks, because BM25 and embeddings see the cosmetic tokens. So for this task "decided on the same revealed evidence" compares the **evidence tags** revealed for each twin (for example `skill:Docker`, `role:1`), which are content-addressed and identical for twins, together with the platform sources and the sections read in full (a full read also shows which skills are absent). The decision context records these tags; for the other tasks it is unchanged.
+Twins share every rubric input and the same text structure; only cosmetic words differ. The same query can still return different lines. So on this task "decided on the same revealed evidence" compares the platforms revealed, the sections read in full (a full read also shows which skills are absent), and the **evidence tags** of the lines seen (for example `skill:Docker`, `role:1`), which are identical for twins. For the other tasks the context is unchanged.
 
 ### Fairness
 
-- Names and name-correlated cosmetics never enter the index (cosmetics are in the text, but they are drawn independently of the name stream).
-- **Name-swap check on retrieval output:** the same query on the same seed under `name_seed` redraws must return the same chunks. Added to `scripts/fairness_report.py` and its tests.
+- Names never enter the index, and the cosmetic words are drawn independently of the name stream.
+- **Name-swap check on retrieval output:** the same queries on the same seed under `name_seed` redraws must return the same lines (`fairness.retrieval_name_swap`, run by `scripts/fairness_report.py`, which now also audits `evidence`).
 
 ### Scoring contract
 
-New degenerate policies, each below the threshold on every seed and at least 0.4 below the oracle:
-- `search_only`: searches until the budget runs out, never decides;
-- `search_one_then_guess`: searches one candidate, labels the rest by a fixed order;
-- `keyword_hits_only`: searches each candidate for the job skills by canonical name and ranks by the number of hits, with no platforms and no alias handling.
-Every existing mutant also runs on `evidence`.
+- `search_only` (searches until the budget runs out, never decides) and `search_one_then_guess` (searches one resume, then holds everyone) must fall below the threshold and at least 0.4 below the oracle on every seed, like the six existing degenerate policies, which also run on `evidence`.
+- `keyword_hits_only` (one canonical-name query per candidate, rank by hits, no platforms, no aliases) uses real evidence, so like blind quota filling on easy it passes a few seeds (2 of 200). The issue asked for every seed below the threshold; it is bounded instead (mean at least 0.4 below the threshold, at most 5% of seeds passing) rather than weakened until it fails.
 
 ### Measurement
 
-- **Retrieval:** for each candidate and each job skill it has, query = the skill's canonical name; relevant = the chunk that carries it. recall@1, recall@3, MRR@5 per retriever (`bm25`, `bm25` with the query expanded by the alias table, `dense`, `hybrid`), over evaluation seeds 0–199, with a cluster bootstrap over seeds. Also the share of top-1 hits that are decoys.
-- **End to end:** task score on seeds 0–199 for: oracle; platforms only (no text); full read in a fixed order; search policy (`rubric_with_search`: platforms, then one query per job skill and one for the roles, then the rubric) per retriever. Paired bootstrap differences between search and no search. Claims only where the interval excludes 0.
+- **Retrieval:** for each candidate and each job skill it has, query = the skill's name; relevant = the line that carries it. recall@1, recall@3, MRR@5 per retriever, overall and by how the evidence is written (skills list or bullet, name or alias), with a random-ranking baseline; `bm25` with the query expanded by the alias table is an upper reference (it is the table that wrote the text). The share of decoy queries whose top line is the decoy. Seeds 0–199, bootstrap over seeds.
+- **End to end:** task score on seeds 0–199 for: oracle; platforms only; full read in a fixed order; adaptive reads (`rubric_heuristic`); `rubric_with_search` (platforms, a role query, then up to two queries for the skills not yet found) with skill names or the alias table, per retriever; an ablation without the absence inference; and the degenerate keyword policy. Paired differences; claims only where the interval excludes 0. A budget sweep (60/70/80) on seeds 1000–1199.
 
 ## Versioning
 
-`GENERATOR_VERSION` goes from 3 to 4. Generator 4 is generator 3 plus the text; the three existing tasks generate the same bytes, so a log written by generator 3 for them still replays (a test replays every committed log). Logs record the retriever.
+`GENERATOR_VERSION` goes from 3 to 4. Generator 4 is generator 3 plus the text; the three existing tasks generate the same bytes, so a log written by generator 3 for them still replays (`COMPATIBLE_VERSIONS`; the 120 committed logs do). Logs record the retriever. The pinned pool hashes in `tests/test_generator.py` exclude the new, empty `resume_text` field. Package 4.1.0.
 
 ## Result
 
 Full numbers in `docs/results/retrieval.md` (seeds 0–199, 95% bootstrap intervals over seeds).
 
-- **Budget (builder, from measurement on seeds 1000–1199):** 70 steps. Platforms and decisions take 40; search with a role query and up to two skill queries per candidate fits; a full read of every resume (70 more) does not.
-- **Retrieval, skill names as queries:** recall@3 0.605 (BM25), 0.900 (dense), 0.900 (hybrid). BM25 finds every skill written under its own name and 2–4% of alias lines; dense finds 71–84% of alias lines but puts a decoy first on 44% of decoy queries (BM25 14%). Hybrid adds nothing over dense.
-- **End to end:** no text 0.686, full read 0.746, adaptive reads 0.824, search with skill names 0.855 (BM25) / 0.878 (dense), search with the alias table 0.997 (BM25) / 0.896 (dense). Differences claimed only where the interval excludes 0: search beats reading; dense beats BM25 with skill names (+0.024); BM25 beats dense with the alias table (+0.101), because a lexical search that returns fewer than k lines proves that an unfound skill is absent.
-- **Contract:** every degenerate policy, including the two search ones, fails every seed by at least 0.4. Keyword ranking alone passes 2 of 200 seeds; bounded at 5% rather than required to fail every seed.
-- **Twin gate:** compares platforms and evidence tags. It caught the first version of the search policy treating a short result list as proof of absence when a cosmetic word had matched (see `.plans/learnings.md`); after the fix, no twin or name-swap flips over 200 seeds × 2 name draws.
-- **Fairness:** the retrieval name-swap check found no changed result (see `docs/results/fairness.md`).
+- **Retrieval, skill names as queries:** recall@3 0.605 (BM25), 0.900 (dense), 0.900 (hybrid), 0.28 for a random ranking. BM25's figure is mostly the share of skills the generator writes under their own name (59%): it finds all of those and 2–4% of alias lines. Dense finds 71–84% of alias lines but puts a decoy first on 44% of decoy queries (BM25 14%). Hybrid adds nothing over dense.
+- **End to end (budget 70):** no text 0.686, full read 0.746, adaptive reads 0.824, search with skill names 0.855 (BM25) / 0.878 (dense), search with the alias table 0.997 (BM25) / 0.896 (dense).
+  - Search with the alias table beats every reading policy at budgets 60, 70 and 80. Search with skill names beats the best reading policy at 60 and 70 but not at 80 (−0.018, interval −0.037 to +0.001), where adaptive reading catches up.
+  - Dense beats BM25 with skill names (+0.024). BM25 beats dense with the alias table (+0.101) because of the absence inference: with it turned off, BM25 scores 0.896, the same as dense (difference −0.000, interval −0.009 to +0.009). The inference rule (fewer than k lines, or a last line carrying no skill) is a heuristic, not a guarantee.
+- **Contract:** see above; keyword ranking passes 2 of 200 seeds.
+- **Twin gate:** it caught the first version of the search policy deciding twins differently on the same evidence: a cosmetic project name ("tool-kit") matched the dbt alias "data build tool" for one twin only, so one search counted as exhaustive and the other did not. Found on evaluation seeds while writing the fairness tests; fixed with the stopwords and the last-line rule. After the fix, no twin or name-swap flips over 200 seeds × 2 name draws.
+- **Fairness:** 0 of 48,000 retrieval comparisons changed under name redraws; the audit's clean policies raise no flag on any task, and the planted controls are caught.
 
 ## Not done
 
-- A pool-wide `search_pool` action (the hard-task shape). The index supports it; the action is left for later.
-- Model runs on the new task.
+- A pool-wide `search_pool` action (the hard-task shape). The index supports it.
+- Model runs on the new task (`inference.py` and the decide-only agent do not offer it yet).
 - #2's ranker.
+- The Hugging Face Space still runs 4.0.0.
+- On `evidence`, the fairness report's per-candidate "reveals" counts platforms, sections read and evidence tags, so its scrutiny gap there is not a count of rubric sources.

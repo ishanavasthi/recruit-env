@@ -104,5 +104,11 @@ def test_committed_retrieval_report_backs_the_readme() -> None:
         "search, canonical queries, bm25 vs adaptive reads (rubric_heuristic)",
         "search, canonical queries, dense vs search, canonical queries, bm25",
         "search, alias-table queries, bm25 vs search, alias-table queries, dense",
+        "search, alias-table queries, bm25 vs search, alias-table queries, bm25, no absence inference",
     ):
         assert diffs[claim]["excludes_zero"] and diffs[claim]["diff"] > 0, claim
+    # the README's explanation: without the absence inference, BM25 and dense tie
+    assert not diffs["search, alias-table queries, bm25, no absence inference vs search, alias-table queries, dense"][
+        "excludes_zero"]
+    sweep = r["budget_sweep"]["budgets"]
+    assert all(row["vs_reading"]["search, alias-table queries, bm25"]["excludes_zero"] for row in sweep.values())

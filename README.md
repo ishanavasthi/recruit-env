@@ -204,8 +204,9 @@ Measured on seeds 0–199 ([full report](docs/results/retrieval.md), `python scr
 | BM25 | 0.605 [0.591, 0.617] | 0.605 | 0.135 |
 | Dense | 0.900 [0.892, 0.908] | 0.847 | 0.440 |
 | Hybrid | 0.900 [0.893, 0.908] | 0.844 | 0.446 |
+| Random ranking (chance) | 0.276 | 0.210 | — |
 
-- BM25 finds every skill written under its own name and almost none written under an alias (recall@3 0.02 to 0.04 on alias lines). Dense retrieval finds 71–84% of alias lines (+0.30 recall@3 over BM25, interval +0.28 to +0.31), but ranks a decoy first three times as often.
+- BM25's 0.605 is mostly the share of skills the generator writes under their own name (59%): it finds every one of those and almost none written under an alias (recall@3 0.02 to 0.04 on alias lines). Dense retrieval finds 71–84% of alias lines (+0.30 recall@3 over BM25, interval +0.28 to +0.31), but ranks a decoy first three times as often.
 - Hybrid adds nothing over dense here: when BM25 finds a line, dense finds it too.
 
 | Policy (budget 70 steps) | Mean score [95% CI] | Pass rate |
@@ -217,8 +218,8 @@ Measured on seeds 0–199 ([full report](docs/results/retrieval.md), `python scr
 | Search, skill names as queries, dense | 0.878 [0.855, 0.902] | 73% |
 | Search, queries from the published alias table, BM25 | 0.997 [0.993, 0.999] | 99% |
 
-- Searching beats reading: with skill names as queries, +0.031 over the best reading policy (interval +0.005 to +0.058); with the alias table, +0.173 (+0.145 to +0.202), and +0.311 over using no text at all.
-- With skill names as queries, dense retrieval scores +0.024 over BM25 (+0.006 to +0.042). With the alias table, BM25 wins by +0.101 (+0.078 to +0.124): a lexical search that returns fewer lines than asked has returned every line sharing a word with the query, so the policy knows an unfound skill is absent; dense search always returns k lines and gives no such guarantee.
+- Searching with the alias table beats the best reading policy by +0.173 (+0.145 to +0.202) and using no text by +0.311. With skill names as queries the margin is small and depends on the budget: +0.031 (+0.005 to +0.058) at 70 steps, +0.125 at 60, and none at 80, where adaptive reading catches up (budget sweep on seeds 1000–1199 in the [report](docs/results/retrieval.md)).
+- With skill names as queries, dense retrieval scores +0.024 over BM25 (+0.006 to +0.042). With the alias table, BM25 wins by +0.101 (+0.078 to +0.124). The difference is the policy's absence inference: a lexical search that returns fewer lines than asked (or whose last line carries no skill) is taken to have found every line it could, so an unfound skill counts as absent; dense search always returns k lines. With that inference turned off, BM25 scores the same as dense (0.896). The inference is a heuristic, not a guarantee.
 - The alias-table search uses the same table that wrote the text, so it is an upper reference for a searcher that knows the vocabulary, not a retriever result.
 
 ---
