@@ -47,7 +47,12 @@ Outputs, in ``--output-dir``:
 - ``train_log.jsonl``: every logged metric dict, one line per step, plus
   peak GPU memory.
 - ``run_info.json``: versions, GPU, precision, arguments and wall clock.
-- ``model/`` with ``--save-model``: the final weights and tokenizer.
+- ``model/`` with ``--save-model``: the final weights and tokenizer, also
+  written if training fails (the step reached is in ``run_info.json``).
+- ``checkpoint/`` with ``--save-every N``: the weights and tokenizer every N
+  steps, replaced each time, with the step in ``checkpoint/step.txt``. It
+  survives a process that is killed outright, and is removed once a final
+  ``--save-model`` succeeds.
 
 The first run (docs/results/training.md) used this script at commit 47fc093,
 whose prompt had no blank line before the environment's opening text.
@@ -63,6 +68,7 @@ import csv
 import json
 import os
 import platform
+import shutil
 import time
 from pathlib import Path
 
@@ -181,6 +187,9 @@ def main() -> None:
     ap.add_argument("--max-tool-calls", type=int, default=40,
                     help="tool-calling turns per episode (TRL's max_tool_calling_iterations)")
     ap.add_argument("--learning-rate", type=float, default=1e-6)
+    ap.add_argument("--lr-scheduler", default="linear", choices=["linear", "constant", "cosine"],
+                    help="linear decays to zero at --max-steps; use constant when the wall clock ends the run")
+    ap.add_argument("--temperature", type=float, default=1.0, help="sampling temperature of the rollouts")
     ap.add_argument("--optim", default="adamw_torch",
                     help="optimizer; adafactor keeps almost no state, which saves about 4 GB on a 0.5B model")
     ap.add_argument("--precision", default="auto", choices=["auto", "bf16", "fp16", "fp32"])
@@ -190,7 +199,10 @@ def main() -> None:
                     help="stop after this many consecutive steps with zero reward spread (0 = never)")
     ap.add_argument("--log-completions", action="store_true", help="print one sample rollout per step")
     ap.add_argument("--output-dir", default="outputs/grpo")
-    ap.add_argument("--save-model", action="store_true", help="save the final model to <output-dir>/model")
+    ap.add_argument("--save-model", action="store_true",
+                    help="save the final model to <output-dir>/model, also when training fails")
+    ap.add_argument("--save-every", type=int, default=0,
+                    help="save the model to <output-dir>/checkpoint every this many steps (0 = never)")
     ap.add_argument("--cpu", action="store_true", help="smoke test on CPU (slow; tiny settings)")
     args = ap.parse_args()
 
@@ -274,6 +286,8 @@ def main() -> None:
             if timing["step_start"] is not None:
                 timing["last_step_s"] = round(time.monotonic() - timing["step_start"], 1)
                 timing["last_rollout_s"] = round(timing["rollout_s"], 1)
+            if args.save_every and state.global_step % args.save_every == 0:
+                save(out / "checkpoint", state.global_step)
             if args.max_minutes and (time.monotonic() - started) / 60 >= args.max_minutes:
                 print(f"[curve] wall-clock limit of {args.max_minutes} min reached at step {state.global_step}",
                       flush=True)
@@ -288,6 +302,8 @@ def main() -> None:
         max_completion_length=args.max_completion_length if not args.cpu else 512,
         max_tool_calling_iterations=args.max_tool_calls,
         learning_rate=args.learning_rate,
+        lr_scheduler_type=args.lr_scheduler,
+        temperature=args.temperature,
         optim=args.optim,
         logging_steps=1,
         bf16=precision == "bf16",
@@ -317,15 +333,36 @@ def main() -> None:
             timing["rollout_s"] += time.monotonic() - t
 
     trainer._generate_and_score_completions = timed_generate_and_score
+
+    def save(folder: Path, step: int) -> None:
+        """Weights and tokenizer to ``folder``, replacing it only once the new copy is complete."""
+        tmp = folder.with_name(folder.name + ".tmp")
+        if tmp.exists():
+            shutil.rmtree(tmp)
+        trainer.save_model(str(tmp))
+        trainer.processing_class.save_pretrained(str(tmp))
+        (tmp / "step.txt").write_text(f"{step}\n")
+        if folder.exists():
+            shutil.rmtree(folder)
+        tmp.rename(folder)
+        print(f"[save] step {step} -> {folder}", flush=True)
+
     try:
         trainer.train()
     except BaseException as exc:
-        write_info(status=f"failed: {type(exc).__name__}: {exc}", peak_gpu_gb=peak_gpu_gb(),
-                   steps=trainer.state.global_step)
+        steps = trainer.state.global_step
+        write_info(status=f"failed: {type(exc).__name__}: {exc}", peak_gpu_gb=peak_gpu_gb(), steps=steps)
+        if args.save_model and steps:
+            try:
+                save(out / "model", steps)
+                write_info(saved_after_failure=True)
+            except Exception as save_exc:   # noqa: BLE001 - keep the original error
+                print(f"[save] failed after the training error: {save_exc}", flush=True)
         raise
     if args.save_model:
-        trainer.save_model(str(out / "model"))
-        trainer.processing_class.save_pretrained(str(out / "model"))
+        save(out / "model", trainer.state.global_step)
+        if (out / "checkpoint").exists():           # the final model supersedes it
+            shutil.rmtree(out / "checkpoint")
     write_info(status="finished", steps=trainer.state.global_step, peak_gpu_gb=peak_gpu_gb())
     print(f"reward curve: {curve}")
 

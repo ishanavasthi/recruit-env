@@ -84,3 +84,18 @@ def test_rollout_of_a_demonstration_gives_the_sft_tokens(ranking):
     assert generated <= trained
     assert not tok.decode([ids[i] for i in sorted(trained - generated)]).strip()
     assert len(spans) == 12 and all(ids[b - 1] == end for _, b in spans)
+
+
+def test_grpo_evaluation_falls_back_to_the_latest_checkpoint(tmp_path):
+    assert warm.trained_model(tmp_path) is None
+    ckpt = tmp_path / "checkpoint"
+    ckpt.mkdir()
+    (ckpt / "config.json").write_text("{}")
+    (ckpt / "step.txt").write_text("40\n")
+    assert warm.trained_model(tmp_path) == (ckpt, 40)
+    (tmp_path / "model.tmp").mkdir()                     # a save cut off midway is never picked
+    assert warm.trained_model(tmp_path) == (ckpt, 40)
+    final = tmp_path / "model"
+    final.mkdir()
+    (final / "config.json").write_text("{}")
+    assert warm.trained_model(tmp_path) == (final, None)

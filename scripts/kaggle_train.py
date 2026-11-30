@@ -42,6 +42,15 @@ every run that is still going that many minutes after the notebook starts.
         -- --model input:recruitenv-sft-plain --seed-start 20000 --batch-size 1 --optim adafactor \
            --precision fp16 --max-completion-length 7000 --max-tool-calls 20 --max-minutes 38
 
+    # full GRPO from the plain SFT model, then the held-out evaluation; learning rate 1e-6 against 3e-6
+    G="--batch-size 1 --precision fp16 --num-generations 4 --grad-accum 4 --episodes 1000 \\
+       --max-steps 1000 --lr-scheduler constant --save-every 20 --temperature 1.0"
+    python scripts/kaggle_train.py push --slug recruitenv-grpo-full --script warm_start.py \
+        --dataset-source ishanavasthi/recruitenv-sft-plain --hard-minutes 660 \
+        --arm "lr1e-6=\"--grpo-args=$G --learning-rate 1e-6\"" \
+        --arm "lr3e-6=\"--grpo-args=$G --learning-rate 3e-6\"" \
+        -- --sft-model input:recruitenv-sft-plain --grpo --deadline-minutes 600 --eval-minutes 150
+
 The notebook is private. It needs a phone-verified Kaggle account (for
 internet access) and uses the T4 GPU. No tokens go into the notebook: the
 model and the repository are public.
@@ -63,7 +72,8 @@ SCRIPTS = {   # embedded file -> how its output folder is passed
     "warm_start.py": ["pipeline", "--out"],
 }
 DEFAULT_REF = "2bd9e4a"     # 4.0.0; the package the notebook installs
-PACKAGES = ["trl>=1.9,<2", "transformers>=5.2", "datasets", "accelerate"]
+# The versions every recorded run so far used (torch comes with the Kaggle image).
+PACKAGES = ["trl==1.19.0", "transformers==5.20.2", "datasets", "accelerate"]
 
 KERNEL_TEMPLATE = '''\
 # Built by scripts/kaggle_train.py in the recruit-env repository. Do not edit.

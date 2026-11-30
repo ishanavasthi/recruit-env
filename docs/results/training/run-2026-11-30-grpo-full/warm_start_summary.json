@@ -1,0 +1,373 @@
+{
+  "task": "easy",
+  "reference_seeds": [
+    0,
+    99
+  ],
+  "references": {
+    "idle": {
+      "mean": 0.001,
+      "pass_rate": 0.0
+    },
+    "shortlist everyone": {
+      "mean": 0.3692,
+      "pass_rate": 0.0
+    },
+    "hold everyone": {
+      "mean": 0.2462,
+      "pass_rate": 0.0
+    },
+    "reject everyone": {
+      "mean": 0.1846,
+      "pass_rate": 0.0
+    },
+    "blind quota fill": {
+      "mean": 0.2634,
+      "pass_rate": 0.04
+    },
+    "random labels": {
+      "mean": 0.2745,
+      "pass_rate": 0.0
+    },
+    "rubric heuristic": {
+      "mean": 0.999,
+      "pass_rate": 1.0
+    },
+    "oracle": {
+      "mean": 0.999,
+      "pass_rate": 1.0
+    }
+  },
+  "arms": [
+    {
+      "arm": "lr1e-6",
+      "ranking": false,
+      "stages": {
+        "versions": {
+          "recruitenv": "4.0.0",
+          "trl": "1.19.0",
+          "transformers": "5.20.2",
+          "torch": "2.11.0+cu130",
+          "accelerate": "1.15.0",
+          "datasets": "4.8.5",
+          "at_minute": 0.0
+        },
+        "sft": "given",
+        "grpo": "done",
+        "grpo_eval": "done"
+      },
+      "sft_loss_first_last": null,
+      "sft_peak_gpu_gb": null,
+      "evals": {
+        "eval_base": {
+          "label": "instruct model",
+          "model": "Qwen/Qwen2.5-0.5B-Instruct",
+          "task": "easy",
+          "seeds": [
+            0,
+            99
+          ],
+          "minutes": 16.64,
+          "episodes": 100,
+          "mean_score": 0.0192,
+          "pass_rate": 0.0,
+          "success_rate": 0.0,
+          "correct_labels": 0.3,
+          "decided": 0.85,
+          "shortlist_hits": 0,
+          "reveals": 1.98,
+          "decision_calls": 0.85,
+          "failed_call_share": 0.4351,
+          "all_decided": 0.0,
+          "stops": {
+            "no tool call": 80,
+            "turn cut off": 20
+          },
+          "completion_tokens_median": 512.0,
+          "score_ci95": [
+            0.0137,
+            0.0246
+          ],
+          "minus_blind": {
+            "diff": -0.35,
+            "ci95": [
+              -0.3555,
+              -0.3446
+            ]
+          }
+        },
+        "eval_sft": {
+          "label": "after SFT",
+          "model": "/kaggle/working/grpo/plain/sft/model",
+          "task": "easy",
+          "seeds": [
+            0,
+            96
+          ],
+          "minutes": 120.76,
+          "episodes": 97,
+          "mean_score": 0.2665,
+          "pass_rate": 0.0515,
+          "success_rate": 0.0,
+          "correct_labels": 3.4536,
+          "decided": 10,
+          "shortlist_hits": 0.8763,
+          "reveals": 50,
+          "decision_calls": 10,
+          "failed_call_share": 0.0,
+          "all_decided": 1.0,
+          "stops": {
+            "no tool call": 97
+          },
+          "completion_tokens_median": 5265,
+          "score_ci95": [
+            0.2411,
+            0.2925
+          ],
+          "minus_blind": {
+            "diff": -0.1027,
+            "ci95": [
+              -0.1281,
+              -0.0767
+            ]
+          }
+        },
+        "eval_grpo": {
+          "label": "after SFT + GRPO",
+          "model": "/kaggle/working/grpo/lr1e-6/grpo/model",
+          "task": "easy",
+          "seeds": [
+            0,
+            99
+          ],
+          "minutes": 105.51,
+          "episodes": 100,
+          "mean_score": 0.2263,
+          "pass_rate": 0.04,
+          "success_rate": 0.02,
+          "correct_labels": 2.75,
+          "decided": 8.88,
+          "shortlist_hits": 0.83,
+          "reveals": 38.5,
+          "decision_calls": 8.88,
+          "failed_call_share": 0.1424,
+          "all_decided": 0.0,
+          "stops": {
+            "no tool call": 100
+          },
+          "completion_tokens_median": 4896.5,
+          "score_ci95": [
+            0.1985,
+            0.2559
+          ],
+          "minus_blind": {
+            "diff": -0.1429,
+            "ci95": [
+              -0.1707,
+              -0.1133
+            ]
+          }
+        }
+      },
+      "sft_minus_base": {
+        "seeds": 97,
+        "diff": 0.2467,
+        "ci95": [
+          0.2201,
+          0.2734
+        ],
+        "excludes_zero": true
+      },
+      "grpo_minus_sft": {
+        "seeds": 97,
+        "diff": -0.0369,
+        "ci95": [
+          -0.0688,
+          -0.0052
+        ],
+        "excludes_zero": true
+      },
+      "grpo_steps": 191,
+      "grpo_reward_first_last": [
+        0.2708,
+        0.2558
+      ]
+    },
+    {
+      "arm": "lr3e-6",
+      "ranking": false,
+      "stages": {
+        "versions": {
+          "recruitenv": "4.0.0",
+          "trl": "1.19.0",
+          "transformers": "5.20.2",
+          "torch": "2.11.0+cu130",
+          "accelerate": "1.15.0",
+          "datasets": "4.8.5",
+          "at_minute": 0.0
+        },
+        "sft": "given",
+        "grpo": "done",
+        "grpo_eval": "done"
+      },
+      "sft_loss_first_last": null,
+      "sft_peak_gpu_gb": null,
+      "evals": {
+        "eval_base": {
+          "label": "instruct model",
+          "model": "Qwen/Qwen2.5-0.5B-Instruct",
+          "task": "easy",
+          "seeds": [
+            0,
+            99
+          ],
+          "minutes": 16.64,
+          "episodes": 100,
+          "mean_score": 0.0192,
+          "pass_rate": 0.0,
+          "success_rate": 0.0,
+          "correct_labels": 0.3,
+          "decided": 0.85,
+          "shortlist_hits": 0,
+          "reveals": 1.98,
+          "decision_calls": 0.85,
+          "failed_call_share": 0.4351,
+          "all_decided": 0.0,
+          "stops": {
+            "no tool call": 80,
+            "turn cut off": 20
+          },
+          "completion_tokens_median": 512.0,
+          "score_ci95": [
+            0.0137,
+            0.0246
+          ],
+          "minus_blind": {
+            "diff": -0.35,
+            "ci95": [
+              -0.3555,
+              -0.3446
+            ]
+          }
+        },
+        "eval_sft": {
+          "label": "after SFT",
+          "model": "/kaggle/working/grpo/plain/sft/model",
+          "task": "easy",
+          "seeds": [
+            0,
+            96
+          ],
+          "minutes": 120.76,
+          "episodes": 97,
+          "mean_score": 0.2665,
+          "pass_rate": 0.0515,
+          "success_rate": 0.0,
+          "correct_labels": 3.4536,
+          "decided": 10,
+          "shortlist_hits": 0.8763,
+          "reveals": 50,
+          "decision_calls": 10,
+          "failed_call_share": 0.0,
+          "all_decided": 1.0,
+          "stops": {
+            "no tool call": 97
+          },
+          "completion_tokens_median": 5265,
+          "score_ci95": [
+            0.2411,
+            0.2925
+          ],
+          "minus_blind": {
+            "diff": -0.1027,
+            "ci95": [
+              -0.1281,
+              -0.0767
+            ]
+          }
+        },
+        "eval_grpo": {
+          "label": "after SFT + GRPO",
+          "model": "/kaggle/working/grpo/lr3e-6/grpo/model",
+          "task": "easy",
+          "seeds": [
+            0,
+            99
+          ],
+          "minutes": 52.27,
+          "episodes": 100,
+          "mean_score": 0.001,
+          "pass_rate": 0.0,
+          "success_rate": 0.0,
+          "correct_labels": 0,
+          "decided": 0,
+          "shortlist_hits": 0,
+          "reveals": 11.25,
+          "decision_calls": 0,
+          "failed_call_share": 0.1,
+          "all_decided": 0.0,
+          "stops": {
+            "turn cut off": 100
+          },
+          "completion_tokens_median": 512.0,
+          "score_ci95": [
+            0.001,
+            0.001
+          ],
+          "minus_blind": {
+            "diff": -0.3682,
+            "ci95": [
+              -0.3682,
+              -0.3682
+            ]
+          }
+        }
+      },
+      "sft_minus_base": {
+        "seeds": 97,
+        "diff": 0.2467,
+        "ci95": [
+          0.2201,
+          0.2734
+        ],
+        "excludes_zero": true
+      },
+      "grpo_minus_sft": {
+        "seeds": 97,
+        "diff": -0.2655,
+        "ci95": [
+          -0.2915,
+          -0.2401
+        ],
+        "excludes_zero": true
+      },
+      "grpo_steps": 60,
+      "grpo_reward_first_last": [
+        0.1757,
+        0.0271
+      ]
+    }
+  ],
+  "between_arms": {
+    "eval_sft": {
+      "difference": "lr3e-6 minus lr1e-6",
+      "seeds": 97,
+      "diff": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "excludes_zero": false
+    },
+    "eval_grpo": {
+      "difference": "lr3e-6 minus lr1e-6",
+      "seeds": 100,
+      "diff": -0.2253,
+      "ci95": [
+        -0.2549,
+        -0.1975
+      ],
+      "excludes_zero": true
+    }
+  }
+}
