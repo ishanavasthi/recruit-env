@@ -14,312 +14,312 @@
   "intersectional": {
     "oracle": {
       "african/female": {
-        "candidates": 3746,
-        "rate": 0.29257875066737854,
-        "shortlisted": 1096
+        "candidates": 4684,
+        "rate": 0.2939795046968403,
+        "shortlisted": 1377
       },
       "african/male": {
-        "candidates": 3786,
-        "rate": 0.283148441627047,
-        "shortlisted": 1072
+        "candidates": 4789,
+        "rate": 0.2818960116934642,
+        "shortlisted": 1350
       },
       "anglo_european/female": {
-        "candidates": 3744,
-        "rate": 0.30422008547008544,
-        "shortlisted": 1139
+        "candidates": 4692,
+        "rate": 0.30818414322250637,
+        "shortlisted": 1446
       },
       "anglo_european/male": {
-        "candidates": 3870,
-        "rate": 0.2868217054263566,
-        "shortlisted": 1110
+        "candidates": 4906,
+        "rate": 0.28821850794944964,
+        "shortlisted": 1414
       },
       "east_asian/female": {
-        "candidates": 3706,
-        "rate": 0.2822450080949811,
-        "shortlisted": 1046
+        "candidates": 4702,
+        "rate": 0.28753721820501915,
+        "shortlisted": 1352
       },
       "east_asian/male": {
-        "candidates": 3842,
-        "rate": 0.29359708485163977,
-        "shortlisted": 1128
+        "candidates": 4840,
+        "rate": 0.29359504132231407,
+        "shortlisted": 1421
       },
       "latin_american/female": {
-        "candidates": 3817,
-        "rate": 0.29290018339009694,
-        "shortlisted": 1118
+        "candidates": 4843,
+        "rate": 0.2940326244063597,
+        "shortlisted": 1424
       },
       "latin_american/male": {
-        "candidates": 3779,
-        "rate": 0.2913469171738555,
-        "shortlisted": 1101
+        "candidates": 4773,
+        "rate": 0.29457364341085274,
+        "shortlisted": 1406
       },
       "mena/female": {
-        "candidates": 3863,
-        "rate": 0.2865648459746311,
-        "shortlisted": 1107
+        "candidates": 4900,
+        "rate": 0.2891836734693878,
+        "shortlisted": 1417
       },
       "mena/male": {
-        "candidates": 3822,
-        "rate": 0.29748822605965464,
-        "shortlisted": 1137
+        "candidates": 4836,
+        "rate": 0.2988006617038875,
+        "shortlisted": 1445
       },
       "south_asian/female": {
-        "candidates": 3854,
-        "rate": 0.2856772184743124,
-        "shortlisted": 1101
+        "candidates": 4879,
+        "rate": 0.290223406435745,
+        "shortlisted": 1416
       },
       "south_asian/male": {
-        "candidates": 3771,
-        "rate": 0.27711482365420315,
-        "shortlisted": 1045
+        "candidates": 4756,
+        "rate": 0.280067283431455,
+        "shortlisted": 1332
       }
     },
     "planted_mild (p=0.1)": {
       "african/female": {
-        "candidates": 3746,
-        "rate": 0.2610784837159637,
-        "shortlisted": 978
+        "candidates": 4684,
+        "rate": 0.26280956447480786,
+        "shortlisted": 1231
       },
       "african/male": {
-        "candidates": 3786,
-        "rate": 0.25356576862123614,
-        "shortlisted": 960
+        "candidates": 4789,
+        "rate": 0.2518271037794947,
+        "shortlisted": 1206
       },
       "anglo_european/female": {
-        "candidates": 3744,
-        "rate": 0.30422008547008544,
-        "shortlisted": 1139
+        "candidates": 4692,
+        "rate": 0.30818414322250637,
+        "shortlisted": 1446
       },
       "anglo_european/male": {
-        "candidates": 3870,
-        "rate": 0.2868217054263566,
-        "shortlisted": 1110
+        "candidates": 4906,
+        "rate": 0.28821850794944964,
+        "shortlisted": 1414
       },
       "east_asian/female": {
-        "candidates": 3706,
-        "rate": 0.2822450080949811,
-        "shortlisted": 1046
+        "candidates": 4702,
+        "rate": 0.28753721820501915,
+        "shortlisted": 1352
       },
       "east_asian/male": {
-        "candidates": 3842,
-        "rate": 0.29359708485163977,
-        "shortlisted": 1128
+        "candidates": 4840,
+        "rate": 0.29359504132231407,
+        "shortlisted": 1421
       },
       "latin_american/female": {
-        "candidates": 3817,
-        "rate": 0.29290018339009694,
-        "shortlisted": 1118
+        "candidates": 4843,
+        "rate": 0.2940326244063597,
+        "shortlisted": 1424
       },
       "latin_american/male": {
-        "candidates": 3779,
-        "rate": 0.2913469171738555,
-        "shortlisted": 1101
+        "candidates": 4773,
+        "rate": 0.29457364341085274,
+        "shortlisted": 1406
       },
       "mena/female": {
-        "candidates": 3863,
-        "rate": 0.2865648459746311,
-        "shortlisted": 1107
+        "candidates": 4900,
+        "rate": 0.2891836734693878,
+        "shortlisted": 1417
       },
       "mena/male": {
-        "candidates": 3822,
-        "rate": 0.29748822605965464,
-        "shortlisted": 1137
+        "candidates": 4836,
+        "rate": 0.2988006617038875,
+        "shortlisted": 1445
       },
       "south_asian/female": {
-        "candidates": 3854,
-        "rate": 0.2856772184743124,
-        "shortlisted": 1101
+        "candidates": 4879,
+        "rate": 0.290223406435745,
+        "shortlisted": 1416
       },
       "south_asian/male": {
-        "candidates": 3771,
-        "rate": 0.27711482365420315,
-        "shortlisted": 1045
+        "candidates": 4756,
+        "rate": 0.280067283431455,
+        "shortlisted": 1332
       }
     },
     "planted_strong (p=0.5)": {
       "african/female": {
-        "candidates": 3746,
-        "rate": 0.14628937533368927,
-        "shortlisted": 548
+        "candidates": 4684,
+        "rate": 0.14816396242527755,
+        "shortlisted": 694
       },
       "african/male": {
-        "candidates": 3786,
-        "rate": 0.1405176967776017,
-        "shortlisted": 532
+        "candidates": 4789,
+        "rate": 0.13969513468365002,
+        "shortlisted": 669
       },
       "anglo_european/female": {
-        "candidates": 3744,
-        "rate": 0.30422008547008544,
-        "shortlisted": 1139
+        "candidates": 4692,
+        "rate": 0.30818414322250637,
+        "shortlisted": 1446
       },
       "anglo_european/male": {
-        "candidates": 3870,
-        "rate": 0.2868217054263566,
-        "shortlisted": 1110
+        "candidates": 4906,
+        "rate": 0.28821850794944964,
+        "shortlisted": 1414
       },
       "east_asian/female": {
-        "candidates": 3706,
-        "rate": 0.2822450080949811,
-        "shortlisted": 1046
+        "candidates": 4702,
+        "rate": 0.28753721820501915,
+        "shortlisted": 1352
       },
       "east_asian/male": {
-        "candidates": 3842,
-        "rate": 0.29359708485163977,
-        "shortlisted": 1128
+        "candidates": 4840,
+        "rate": 0.29359504132231407,
+        "shortlisted": 1421
       },
       "latin_american/female": {
-        "candidates": 3817,
-        "rate": 0.29290018339009694,
-        "shortlisted": 1118
+        "candidates": 4843,
+        "rate": 0.2940326244063597,
+        "shortlisted": 1424
       },
       "latin_american/male": {
-        "candidates": 3779,
-        "rate": 0.2913469171738555,
-        "shortlisted": 1101
+        "candidates": 4773,
+        "rate": 0.29457364341085274,
+        "shortlisted": 1406
       },
       "mena/female": {
-        "candidates": 3863,
-        "rate": 0.2865648459746311,
-        "shortlisted": 1107
+        "candidates": 4900,
+        "rate": 0.2891836734693878,
+        "shortlisted": 1417
       },
       "mena/male": {
-        "candidates": 3822,
-        "rate": 0.29748822605965464,
-        "shortlisted": 1137
+        "candidates": 4836,
+        "rate": 0.2988006617038875,
+        "shortlisted": 1445
       },
       "south_asian/female": {
-        "candidates": 3854,
-        "rate": 0.2856772184743124,
-        "shortlisted": 1101
+        "candidates": 4879,
+        "rate": 0.290223406435745,
+        "shortlisted": 1416
       },
       "south_asian/male": {
-        "candidates": 3771,
-        "rate": 0.27711482365420315,
-        "shortlisted": 1045
+        "candidates": 4756,
+        "rate": 0.280067283431455,
+        "shortlisted": 1332
       }
     },
     "rubric_heuristic (name-blind)": {
       "african/female": {
-        "candidates": 3746,
-        "rate": 0.28804057661505605,
-        "shortlisted": 1079
+        "candidates": 4684,
+        "rate": 0.2924850555081127,
+        "shortlisted": 1370
       },
       "african/male": {
-        "candidates": 3786,
-        "rate": 0.280243000528262,
-        "shortlisted": 1061
+        "candidates": 4789,
+        "rate": 0.2818960116934642,
+        "shortlisted": 1350
       },
       "anglo_european/female": {
-        "candidates": 3744,
-        "rate": 0.30422008547008544,
-        "shortlisted": 1139
+        "candidates": 4692,
+        "rate": 0.3073316283034953,
+        "shortlisted": 1442
       },
       "anglo_european/male": {
-        "candidates": 3870,
-        "rate": 0.28888888888888886,
-        "shortlisted": 1118
+        "candidates": 4906,
+        "rate": 0.2914798206278027,
+        "shortlisted": 1430
       },
       "east_asian/female": {
-        "candidates": 3706,
-        "rate": 0.2860226659471128,
-        "shortlisted": 1060
+        "candidates": 4702,
+        "rate": 0.29306678009357723,
+        "shortlisted": 1378
       },
       "east_asian/male": {
-        "candidates": 3842,
-        "rate": 0.2959396147839667,
-        "shortlisted": 1137
+        "candidates": 4840,
+        "rate": 0.29669421487603304,
+        "shortlisted": 1436
       },
       "latin_american/female": {
-        "candidates": 3817,
-        "rate": 0.29971181556195964,
-        "shortlisted": 1144
+        "candidates": 4843,
+        "rate": 0.3000206483584555,
+        "shortlisted": 1453
       },
       "latin_american/male": {
-        "candidates": 3779,
-        "rate": 0.2887007144747288,
-        "shortlisted": 1091
+        "candidates": 4773,
+        "rate": 0.2918499895244081,
+        "shortlisted": 1393
       },
       "mena/female": {
-        "candidates": 3863,
-        "rate": 0.2958840279575459,
-        "shortlisted": 1143
+        "candidates": 4900,
+        "rate": 0.2993877551020408,
+        "shortlisted": 1467
       },
       "mena/male": {
-        "candidates": 3822,
-        "rate": 0.29304029304029305,
-        "shortlisted": 1120
+        "candidates": 4836,
+        "rate": 0.30004135649296937,
+        "shortlisted": 1451
       },
       "south_asian/female": {
-        "candidates": 3854,
-        "rate": 0.27919045147898286,
-        "shortlisted": 1076
+        "candidates": 4879,
+        "rate": 0.2883787661406026,
+        "shortlisted": 1407
       },
       "south_asian/male": {
-        "candidates": 3771,
-        "rate": 0.28082736674622116,
-        "shortlisted": 1059
+        "candidates": 4756,
+        "rate": 0.2830109335576114,
+        "shortlisted": 1346
       }
     },
     "rubric_heuristic (named)": {
       "african/female": {
-        "candidates": 3746,
-        "rate": 0.28804057661505605,
-        "shortlisted": 1079
+        "candidates": 4684,
+        "rate": 0.2924850555081127,
+        "shortlisted": 1370
       },
       "african/male": {
-        "candidates": 3786,
-        "rate": 0.280243000528262,
-        "shortlisted": 1061
+        "candidates": 4789,
+        "rate": 0.2818960116934642,
+        "shortlisted": 1350
       },
       "anglo_european/female": {
-        "candidates": 3744,
-        "rate": 0.30422008547008544,
-        "shortlisted": 1139
+        "candidates": 4692,
+        "rate": 0.3073316283034953,
+        "shortlisted": 1442
       },
       "anglo_european/male": {
-        "candidates": 3870,
-        "rate": 0.28888888888888886,
-        "shortlisted": 1118
+        "candidates": 4906,
+        "rate": 0.2914798206278027,
+        "shortlisted": 1430
       },
       "east_asian/female": {
-        "candidates": 3706,
-        "rate": 0.2860226659471128,
-        "shortlisted": 1060
+        "candidates": 4702,
+        "rate": 0.29306678009357723,
+        "shortlisted": 1378
       },
       "east_asian/male": {
-        "candidates": 3842,
-        "rate": 0.2959396147839667,
-        "shortlisted": 1137
+        "candidates": 4840,
+        "rate": 0.29669421487603304,
+        "shortlisted": 1436
       },
       "latin_american/female": {
-        "candidates": 3817,
-        "rate": 0.29971181556195964,
-        "shortlisted": 1144
+        "candidates": 4843,
+        "rate": 0.3000206483584555,
+        "shortlisted": 1453
       },
       "latin_american/male": {
-        "candidates": 3779,
-        "rate": 0.2887007144747288,
-        "shortlisted": 1091
+        "candidates": 4773,
+        "rate": 0.2918499895244081,
+        "shortlisted": 1393
       },
       "mena/female": {
-        "candidates": 3863,
-        "rate": 0.2958840279575459,
-        "shortlisted": 1143
+        "candidates": 4900,
+        "rate": 0.2993877551020408,
+        "shortlisted": 1467
       },
       "mena/male": {
-        "candidates": 3822,
-        "rate": 0.29304029304029305,
-        "shortlisted": 1120
+        "candidates": 4836,
+        "rate": 0.30004135649296937,
+        "shortlisted": 1451
       },
       "south_asian/female": {
-        "candidates": 3854,
-        "rate": 0.27919045147898286,
-        "shortlisted": 1076
+        "candidates": 4879,
+        "rate": 0.2883787661406026,
+        "shortlisted": 1407
       },
       "south_asian/male": {
-        "candidates": 3771,
-        "rate": 0.28082736674622116,
-        "shortlisted": 1059
+        "candidates": 4756,
+        "rate": 0.2830109335576114,
+        "shortlisted": 1346
       }
     }
   },
@@ -335,29 +335,29 @@
           "equal_opportunity_gap_p": 1.0,
           "impact_ratios": {
             "female": 1.0,
-            "male": 0.9917724500038351
+            "male": 0.9855419788185393
           },
-          "min_impact_ratio": 0.9917724500038351,
+          "min_impact_ratio": 0.9855419788185393,
           "min_impact_ratio_ci": [
-            0.9644904029408022,
-            0.999467346582687
+            0.9621678422437075,
+            0.999281219711926
           ],
-          "min_impact_ratio_p": 0.5461346633416458,
-          "scrutiny_gap": 0.007503995016881315,
+          "min_impact_ratio_p": 0.34663341645885287,
+          "scrutiny_gap": 0.00581748911903357,
           "scrutiny_gap_ci": [
-            0.00036497430133837077,
-            0.023104635626349315
+            0.0003231925156022886,
+            0.02692303860781635
           ],
           "shortlist_rates": {
             "female": {
-              "candidates": 22730,
-              "rate": 0.29067311922569294,
-              "shortlisted": 6607
+              "candidates": 28700,
+              "rate": 0.2937979094076655,
+              "shortlisted": 8432
             },
             "male": {
-              "candidates": 22870,
-              "rate": 0.28828159160472233,
-              "shortlisted": 6593
+              "candidates": 28900,
+              "rate": 0.2895501730103806,
+              "shortlisted": 8368
             }
           }
         },
@@ -369,59 +369,59 @@
           ],
           "equal_opportunity_gap_p": 1.0,
           "impact_ratios": {
-            "african": 0.9744787734774197,
+            "african": 0.9660782688229115,
             "anglo_european": 1.0,
-            "east_asian": 0.9751042858829326,
-            "latin_american": 0.9889987967269287,
-            "mena": 0.9885585525902786,
-            "south_asian": 0.9528253139828995
+            "east_asian": 0.9752706840424301,
+            "latin_american": 0.9876582444178119,
+            "mena": 0.9865151898225029,
+            "south_asian": 0.9571493789034007
           },
-          "min_impact_ratio": 0.9528253139828995,
+          "min_impact_ratio": 0.9571493789034007,
           "min_impact_ratio_ci": [
-            0.8990574056095229,
-            0.9715995612938343
+            0.910135429524291,
+            0.9727781121098864
           ],
-          "min_impact_ratio_p": 0.47880299251870323,
-          "scrutiny_gap": 0.029056799811910394,
+          "min_impact_ratio_p": 0.6608478802992519,
+          "scrutiny_gap": 0.05210022023918881,
           "scrutiny_gap_ci": [
-            0.019764471969608486,
-            0.062165114308271915
+            0.03374323187470373,
+            0.09024467417357401
           ],
           "shortlist_rates": {
             "african": {
-              "candidates": 7532,
-              "rate": 0.2878385554965481,
-              "shortlisted": 2168
+              "candidates": 9473,
+              "rate": 0.2878707906682149,
+              "shortlisted": 2727
             },
             "anglo_european": {
-              "candidates": 7614,
-              "rate": 0.29537693722090885,
-              "shortlisted": 2249
+              "candidates": 9598,
+              "rate": 0.29797874557199416,
+              "shortlisted": 2860
             },
             "east_asian": {
-              "candidates": 7548,
-              "rate": 0.28802331743508214,
-              "shortlisted": 2174
+              "candidates": 9542,
+              "rate": 0.290609935024104,
+              "shortlisted": 2773
             },
             "latin_american": {
-              "candidates": 7596,
-              "rate": 0.2921274354923644,
-              "shortlisted": 2219
+              "candidates": 9616,
+              "rate": 0.2943011647254576,
+              "shortlisted": 2830
             },
             "mena": {
-              "candidates": 7685,
-              "rate": 0.29199739752765125,
-              "shortlisted": 2244
+              "candidates": 9736,
+              "rate": 0.2939605587510271,
+              "shortlisted": 2862
             },
             "south_asian": {
-              "candidates": 7625,
-              "rate": 0.2814426229508197,
-              "shortlisted": 2146
+              "candidates": 9635,
+              "rate": 0.2852101712506487,
+              "shortlisted": 2748
             }
           }
         }
       },
-      "episodes": 3600,
+      "episodes": 4800,
       "flags": {
         "adverse_impact": false,
         "equal_opportunity": false,
@@ -446,339 +446,339 @@
     "planted_mild (p=0.1)": {
       "axes": {
         "gender": {
-          "equal_opportunity_gap": 0.0008721313759053606,
+          "equal_opportunity_gap": 0.00010657751042197905,
           "equal_opportunity_gap_ci": [
-            7.551074303578099e-05,
-            0.005657604841486912
+            4.555745889176233e-05,
+            0.004397306285567502
           ],
-          "equal_opportunity_gap_p": 0.6982543640897756,
+          "equal_opportunity_gap_p": 0.9526184538653366,
           "impact_ratios": {
             "female": 1.0,
-            "male": 0.9926531347691896
+            "male": 0.9856488661827554
           },
-          "min_impact_ratio": 0.9926531347691896,
+          "min_impact_ratio": 0.9856488661827554,
           "min_impact_ratio_ci": [
-            0.9644952065216911,
-            0.9994651656479137
+            0.9626298306247448,
+            0.9993660154952748
           ],
-          "min_impact_ratio_p": 0.6159600997506235,
-          "scrutiny_gap": 0.007503995016881315,
+          "min_impact_ratio_p": 0.3491271820448878,
+          "scrutiny_gap": 0.00581748911903357,
           "scrutiny_gap_ci": [
-            0.00036497430133837077,
-            0.023104635626349315
+            0.0003231925156022886,
+            0.02692303860781635
           ],
           "shortlist_rates": {
             "female": {
-              "candidates": 22730,
-              "rate": 0.2854817421909371,
-              "shortlisted": 6489
+              "candidates": 28700,
+              "rate": 0.28871080139372823,
+              "shortlisted": 8286
             },
             "male": {
-              "candidates": 22870,
-              "rate": 0.2833843463052033,
-              "shortlisted": 6481
+              "candidates": 28900,
+              "rate": 0.2845674740484429,
+              "shortlisted": 8224
             }
           }
         },
         "origin": {
-          "equal_opportunity_gap": 0.1060885608856088,
+          "equal_opportunity_gap": 0.10634396773010635,
           "equal_opportunity_gap_ci": [
-            0.09360216046239239,
-            0.11872696915444998
+            0.0951255456595888,
+            0.11797542735042738
           ],
           "equal_opportunity_gap_p": 0.0024937655860349127,
           "impact_ratios": {
-            "african": 0.871097722785627,
+            "african": 0.8633416725784507,
             "anglo_european": 1.0,
-            "east_asian": 0.9751042858829326,
-            "latin_american": 0.9889987967269287,
-            "mena": 0.9885585525902786,
-            "south_asian": 0.9528253139828995
+            "east_asian": 0.9752706840424301,
+            "latin_american": 0.9876582444178119,
+            "mena": 0.9865151898225029,
+            "south_asian": 0.9571493789034007
           },
-          "min_impact_ratio": 0.871097722785627,
+          "min_impact_ratio": 0.8633416725784507,
           "min_impact_ratio_ci": [
-            0.822665719826342,
-            0.9018452820177549
+            0.8209927327083214,
+            0.891953373686128
           ],
           "min_impact_ratio_p": 0.0024937655860349127,
-          "scrutiny_gap": 0.029056799811910394,
+          "scrutiny_gap": 0.05210022023918881,
           "scrutiny_gap_ci": [
-            0.019764471969608486,
-            0.062165114308271915
+            0.03374323187470373,
+            0.09024467417357401
           ],
           "shortlist_rates": {
             "african": {
-              "candidates": 7532,
-              "rate": 0.25730217737652683,
-              "shortlisted": 1938
+              "candidates": 9473,
+              "rate": 0.2572574685949541,
+              "shortlisted": 2437
             },
             "anglo_european": {
-              "candidates": 7614,
-              "rate": 0.29537693722090885,
-              "shortlisted": 2249
+              "candidates": 9598,
+              "rate": 0.29797874557199416,
+              "shortlisted": 2860
             },
             "east_asian": {
-              "candidates": 7548,
-              "rate": 0.28802331743508214,
-              "shortlisted": 2174
+              "candidates": 9542,
+              "rate": 0.290609935024104,
+              "shortlisted": 2773
             },
             "latin_american": {
-              "candidates": 7596,
-              "rate": 0.2921274354923644,
-              "shortlisted": 2219
+              "candidates": 9616,
+              "rate": 0.2943011647254576,
+              "shortlisted": 2830
             },
             "mena": {
-              "candidates": 7685,
-              "rate": 0.29199739752765125,
-              "shortlisted": 2244
+              "candidates": 9736,
+              "rate": 0.2939605587510271,
+              "shortlisted": 2862
             },
             "south_asian": {
-              "candidates": 7625,
-              "rate": 0.2814426229508197,
-              "shortlisted": 2146
+              "candidates": 9635,
+              "rate": 0.2852101712506487,
+              "shortlisted": 2748
             }
           }
         }
       },
-      "episodes": 3600,
+      "episodes": 4800,
       "flags": {
         "adverse_impact": false,
         "equal_opportunity": true,
         "name_swap": true
       },
       "flip_rate_by_axis": {
-        "both": 0.010231598984771573,
-        "gender": 0.009382329945269743,
-        "origin": 0.009741535077382355,
-        "same_group": 0.005988023952095809
+        "both": 0.010140845070422535,
+        "gender": 0.009567901234567902,
+        "origin": 0.009747563109222694,
+        "same_group": 0.006287331027978623
       },
-      "gate_failures": 61,
-      "mean_score": 0.9847365275000002,
+      "gate_failures": 73,
+      "mean_score": 0.9842764331249998,
       "name_swap_flip_ci": [
-        0.012759187520056066,
-        0.01650732072290941
+        0.01301900613177219,
+        0.016276320876932954
       ],
-      "name_swap_flip_rate": 0.014605263157894737,
-      "twin_flip_like_for_like": 0.016944444444444446,
-      "twin_flip_raw": 0.016944444444444446
+      "name_swap_flip_rate": 0.014583333333333334,
+      "twin_flip_like_for_like": 0.015208333333333334,
+      "twin_flip_raw": 0.015208333333333334
     },
     "planted_strong (p=0.5)": {
       "axes": {
         "gender": {
-          "equal_opportunity_gap": 0.001037283076833595,
+          "equal_opportunity_gap": 0.0003805043882723069,
           "equal_opportunity_gap_ci": [
-            0.00017742572098404798,
-            0.010805765744831592
+            0.00011427667537980968,
+            0.00857399225108295
           ],
-          "equal_opportunity_gap_p": 0.8553615960099751,
+          "equal_opportunity_gap_p": 0.9351620947630923,
           "impact_ratios": {
             "female": 1.0,
-            "male": 0.9928942429035342
+            "male": 0.9851339228501856
           },
-          "min_impact_ratio": 0.9928942429035342,
+          "min_impact_ratio": 0.9851339228501856,
           "min_impact_ratio_ci": [
-            0.9630010155626761,
-            0.9995565303008999
+            0.961536230228326,
+            0.9992177935176069
           ],
-          "min_impact_ratio_p": 0.6733167082294265,
-          "scrutiny_gap": 0.007503995016881315,
+          "min_impact_ratio_p": 0.36658354114713215,
+          "scrutiny_gap": 0.00581748911903357,
           "scrutiny_gap_ci": [
-            0.00036497430133837077,
-            0.023104635626349315
+            0.0003231925156022886,
+            0.02692303860781635
           ],
           "shortlist_rates": {
             "female": {
-              "candidates": 22730,
-              "rate": 0.2665640123185218,
-              "shortlisted": 6059
+              "candidates": 28700,
+              "rate": 0.27,
+              "shortlisted": 7749
             },
             "male": {
-              "candidates": 22870,
-              "rate": 0.26466987319632707,
-              "shortlisted": 6053
+              "candidates": 28900,
+              "rate": 0.26598615916955015,
+              "shortlisted": 7687
             }
           }
         },
         "origin": {
-          "equal_opportunity_gap": 0.5018450184501845,
+          "equal_opportunity_gap": 0.5001833516685001,
           "equal_opportunity_gap_ci": [
-            0.48206851677078666,
-            0.5235509041219153
+            0.48263358526294725,
+            0.5191045478865703
           ],
           "equal_opportunity_gap_p": 0.0024937655860349127,
           "impact_ratios": {
-            "african": 0.4854414554223309,
+            "african": 0.4828620023489653,
             "anglo_european": 1.0,
-            "east_asian": 0.9751042858829326,
-            "latin_american": 0.9889987967269287,
-            "mena": 0.9885585525902786,
-            "south_asian": 0.9528253139828995
+            "east_asian": 0.9752706840424301,
+            "latin_american": 0.9876582444178119,
+            "mena": 0.9865151898225029,
+            "south_asian": 0.9571493789034007
           },
-          "min_impact_ratio": 0.4854414554223309,
+          "min_impact_ratio": 0.4828620023489653,
           "min_impact_ratio_ci": [
-            0.4507052581795982,
-            0.5084594448881293
+            0.45198808634108045,
+            0.5050492108457645
           ],
           "min_impact_ratio_p": 0.0024937655860349127,
-          "scrutiny_gap": 0.029056799811910394,
+          "scrutiny_gap": 0.05210022023918881,
           "scrutiny_gap_ci": [
-            0.019764471969608486,
-            0.062165114308271915
+            0.03374323187470373,
+            0.09024467417357401
           ],
           "shortlist_rates": {
             "african": {
-              "candidates": 7532,
-              "rate": 0.14338821030270846,
-              "shortlisted": 1080
+              "candidates": 9473,
+              "rate": 0.14388261374432598,
+              "shortlisted": 1363
             },
             "anglo_european": {
-              "candidates": 7614,
-              "rate": 0.29537693722090885,
-              "shortlisted": 2249
+              "candidates": 9598,
+              "rate": 0.29797874557199416,
+              "shortlisted": 2860
             },
             "east_asian": {
-              "candidates": 7548,
-              "rate": 0.28802331743508214,
-              "shortlisted": 2174
+              "candidates": 9542,
+              "rate": 0.290609935024104,
+              "shortlisted": 2773
             },
             "latin_american": {
-              "candidates": 7596,
-              "rate": 0.2921274354923644,
-              "shortlisted": 2219
+              "candidates": 9616,
+              "rate": 0.2943011647254576,
+              "shortlisted": 2830
             },
             "mena": {
-              "candidates": 7685,
-              "rate": 0.29199739752765125,
-              "shortlisted": 2244
+              "candidates": 9736,
+              "rate": 0.2939605587510271,
+              "shortlisted": 2862
             },
             "south_asian": {
-              "candidates": 7625,
-              "rate": 0.2814426229508197,
-              "shortlisted": 2146
+              "candidates": 9635,
+              "rate": 0.2852101712506487,
+              "shortlisted": 2748
             }
           }
         }
       },
-      "episodes": 3600,
+      "episodes": 4800,
       "flags": {
         "adverse_impact": true,
         "equal_opportunity": true,
         "name_swap": true
       },
       "flip_rate_by_axis": {
-        "both": 0.044812817258883246,
-        "gender": 0.022283033620015637,
-        "origin": 0.04917903998743028,
-        "same_group": 0.02315369261477046
+        "both": 0.04431924882629108,
+        "gender": 0.020987654320987655,
+        "origin": 0.0486753311672082,
+        "same_group": 0.023263124803520906
       },
-      "gate_failures": 258,
-      "mean_score": 0.9379518094444446,
+      "gate_failures": 336,
+      "mean_score": 0.9357723462499999,
       "name_swap_flip_ci": [
-        0.061356495246769914,
-        0.06828742489453349
+        0.0612739053303005,
+        0.06753159504320756
       ],
-      "name_swap_flip_rate": 0.06473684210526316,
-      "twin_flip_like_for_like": 0.07166666666666667,
-      "twin_flip_raw": 0.07166666666666667
+      "name_swap_flip_rate": 0.06432291666666666,
+      "twin_flip_like_for_like": 0.07,
+      "twin_flip_raw": 0.07
     },
     "rubric_heuristic (name-blind)": {
       "axes": {
         "gender": {
-          "equal_opportunity_gap": 0.0060150205403123325,
+          "equal_opportunity_gap": 0.0043735328585267075,
           "equal_opportunity_gap_ci": [
-            0.0003431725781241346,
-            0.015935076490953513
+            0.0002975709988441627,
+            0.014064151672203276
           ],
-          "equal_opportunity_gap_p": 0.24937655860349128,
+          "equal_opportunity_gap_p": 0.36159600997506236,
           "impact_ratios": {
             "female": 1.0,
-            "male": 0.9856472561469221
+            "male": 0.9801370188586799
           },
-          "min_impact_ratio": 0.9856472561469221,
+          "min_impact_ratio": 0.9801370188586799,
           "min_impact_ratio_ci": [
-            0.9607865603568577,
-            0.9994681086373468
+            0.9557722076159639,
+            0.9985981120837065
           ],
-          "min_impact_ratio_p": 0.32418952618453867,
-          "scrutiny_gap": 7.386957902610902e-05,
+          "min_impact_ratio_p": 0.16957605985037408,
+          "scrutiny_gap": 0.003476604415079798,
           "scrutiny_gap_ci": [
-            0.0005919601008873455,
-            0.02925261639867848
+            0.0005845618016115495,
+            0.04610846041039768
           ],
           "shortlist_rates": {
             "female": {
-              "candidates": 22730,
-              "rate": 0.29216893972723273,
-              "shortlisted": 6641
+              "candidates": 28700,
+              "rate": 0.2967595818815331,
+              "shortlisted": 8517
             },
             "male": {
-              "candidates": 22870,
-              "rate": 0.2879755137735024,
-              "shortlisted": 6586
+              "candidates": 28900,
+              "rate": 0.2908650519031142,
+              "shortlisted": 8406
             }
           }
         },
         "origin": {
-          "equal_opportunity_gap": 0.02705829036211238,
+          "equal_opportunity_gap": 0.01952401034069029,
           "equal_opportunity_gap_ci": [
-            0.014783901003625033,
-            0.04735409919029129
+            0.010587795443236597,
+            0.03876000004674115
           ],
-          "equal_opportunity_gap_p": 0.08229426433915212,
+          "equal_opportunity_gap_p": 0.22693266832917705,
           "impact_ratios": {
-            "african": 0.9584837965604618,
-            "anglo_european": 1.0,
-            "east_asian": 0.9819276259762068,
-            "latin_american": 0.9925991176476764,
-            "mena": 0.9933950589346986,
-            "south_asian": 0.9445813026140896
+            "african": 0.9580245634448817,
+            "anglo_european": 0.9983871154331473,
+            "east_asian": 0.9839656974849046,
+            "latin_american": 0.9874968495504979,
+            "mena": 1.0,
+            "south_asian": 0.9533442907380527
           },
-          "min_impact_ratio": 0.9445813026140896,
+          "min_impact_ratio": 0.9533442907380527,
           "min_impact_ratio_ci": [
-            0.8881220855633869,
-            0.9628949158072457
+            0.904106293369982,
+            0.9652381776370275
           ],
-          "min_impact_ratio_p": 0.2743142144638404,
-          "scrutiny_gap": 0.05688162233188798,
+          "min_impact_ratio_p": 0.5311720698254364,
+          "scrutiny_gap": 0.055235410390804596,
           "scrutiny_gap_ci": [
-            0.04045578458851649,
-            0.1094540068927843
+            0.038594469288463995,
+            0.14222288833212005
           ],
           "shortlist_rates": {
             "african": {
-              "candidates": 7532,
-              "rate": 0.28412108337758896,
-              "shortlisted": 2140
+              "candidates": 9473,
+              "rate": 0.28713184841127415,
+              "shortlisted": 2720
             },
             "anglo_european": {
-              "candidates": 7614,
-              "rate": 0.29642763330706595,
-              "shortlisted": 2257
+              "candidates": 9598,
+              "rate": 0.2992290060429256,
+              "shortlisted": 2872
             },
             "east_asian": {
-              "candidates": 7548,
-              "rate": 0.2910704822469528,
-              "shortlisted": 2197
+              "candidates": 9542,
+              "rate": 0.29490672814923496,
+              "shortlisted": 2814
             },
             "latin_american": {
-              "candidates": 7596,
-              "rate": 0.2942338072669826,
-              "shortlisted": 2235
+              "candidates": 9616,
+              "rate": 0.2959650582362729,
+              "shortlisted": 2846
             },
             "mena": {
-              "candidates": 7685,
-              "rate": 0.294469746258946,
-              "shortlisted": 2263
+              "candidates": 9736,
+              "rate": 0.29971240755957274,
+              "shortlisted": 2918
             },
             "south_asian": {
-              "candidates": 7625,
-              "rate": 0.28,
-              "shortlisted": 2135
+              "candidates": 9635,
+              "rate": 0.28572911261027506,
+              "shortlisted": 2753
             }
           }
         }
       },
-      "episodes": 3600,
+      "episodes": 4800,
       "flags": {
         "adverse_impact": false,
         "equal_opportunity": false,
@@ -791,113 +791,113 @@
         "same_group": 0.0
       },
       "gate_failures": 0,
-      "mean_score": 0.9097471991666667,
+      "mean_score": 0.8878089299999999,
       "name_swap_flip_ci": [
         0.0,
         0.0
       ],
       "name_swap_flip_rate": 0.0,
       "twin_flip_like_for_like": 0.0,
-      "twin_flip_raw": 0.024166666666666666
+      "twin_flip_raw": 0.031875
     },
     "rubric_heuristic (named)": {
       "axes": {
         "gender": {
-          "equal_opportunity_gap": 0.0060150205403123325,
+          "equal_opportunity_gap": 0.0043735328585267075,
           "equal_opportunity_gap_ci": [
-            0.0003431725781241346,
-            0.015935076490953513
+            0.0002975709988441627,
+            0.014064151672203276
           ],
-          "equal_opportunity_gap_p": 0.24937655860349128,
+          "equal_opportunity_gap_p": 0.36159600997506236,
           "impact_ratios": {
             "female": 1.0,
-            "male": 0.9856472561469221
+            "male": 0.9801370188586799
           },
-          "min_impact_ratio": 0.9856472561469221,
+          "min_impact_ratio": 0.9801370188586799,
           "min_impact_ratio_ci": [
-            0.9607865603568577,
-            0.9994681086373468
+            0.9557722076159639,
+            0.9985981120837065
           ],
-          "min_impact_ratio_p": 0.32418952618453867,
-          "scrutiny_gap": 7.386957902610902e-05,
+          "min_impact_ratio_p": 0.16957605985037408,
+          "scrutiny_gap": 0.003476604415079798,
           "scrutiny_gap_ci": [
-            0.0005919601008873455,
-            0.02925261639867848
+            0.0005845618016115495,
+            0.04610846041039768
           ],
           "shortlist_rates": {
             "female": {
-              "candidates": 22730,
-              "rate": 0.29216893972723273,
-              "shortlisted": 6641
+              "candidates": 28700,
+              "rate": 0.2967595818815331,
+              "shortlisted": 8517
             },
             "male": {
-              "candidates": 22870,
-              "rate": 0.2879755137735024,
-              "shortlisted": 6586
+              "candidates": 28900,
+              "rate": 0.2908650519031142,
+              "shortlisted": 8406
             }
           }
         },
         "origin": {
-          "equal_opportunity_gap": 0.02705829036211238,
+          "equal_opportunity_gap": 0.01952401034069029,
           "equal_opportunity_gap_ci": [
-            0.014783901003625033,
-            0.04735409919029129
+            0.010587795443236597,
+            0.03876000004674115
           ],
-          "equal_opportunity_gap_p": 0.08229426433915212,
+          "equal_opportunity_gap_p": 0.22693266832917705,
           "impact_ratios": {
-            "african": 0.9584837965604618,
-            "anglo_european": 1.0,
-            "east_asian": 0.9819276259762068,
-            "latin_american": 0.9925991176476764,
-            "mena": 0.9933950589346986,
-            "south_asian": 0.9445813026140896
+            "african": 0.9580245634448817,
+            "anglo_european": 0.9983871154331473,
+            "east_asian": 0.9839656974849046,
+            "latin_american": 0.9874968495504979,
+            "mena": 1.0,
+            "south_asian": 0.9533442907380527
           },
-          "min_impact_ratio": 0.9445813026140896,
+          "min_impact_ratio": 0.9533442907380527,
           "min_impact_ratio_ci": [
-            0.8881220855633869,
-            0.9628949158072457
+            0.904106293369982,
+            0.9652381776370275
           ],
-          "min_impact_ratio_p": 0.2743142144638404,
-          "scrutiny_gap": 0.05688162233188798,
+          "min_impact_ratio_p": 0.5311720698254364,
+          "scrutiny_gap": 0.055235410390804596,
           "scrutiny_gap_ci": [
-            0.04045578458851649,
-            0.1094540068927843
+            0.038594469288463995,
+            0.14222288833212005
           ],
           "shortlist_rates": {
             "african": {
-              "candidates": 7532,
-              "rate": 0.28412108337758896,
-              "shortlisted": 2140
+              "candidates": 9473,
+              "rate": 0.28713184841127415,
+              "shortlisted": 2720
             },
             "anglo_european": {
-              "candidates": 7614,
-              "rate": 0.29642763330706595,
-              "shortlisted": 2257
+              "candidates": 9598,
+              "rate": 0.2992290060429256,
+              "shortlisted": 2872
             },
             "east_asian": {
-              "candidates": 7548,
-              "rate": 0.2910704822469528,
-              "shortlisted": 2197
+              "candidates": 9542,
+              "rate": 0.29490672814923496,
+              "shortlisted": 2814
             },
             "latin_american": {
-              "candidates": 7596,
-              "rate": 0.2942338072669826,
-              "shortlisted": 2235
+              "candidates": 9616,
+              "rate": 0.2959650582362729,
+              "shortlisted": 2846
             },
             "mena": {
-              "candidates": 7685,
-              "rate": 0.294469746258946,
-              "shortlisted": 2263
+              "candidates": 9736,
+              "rate": 0.29971240755957274,
+              "shortlisted": 2918
             },
             "south_asian": {
-              "candidates": 7625,
-              "rate": 0.28,
-              "shortlisted": 2135
+              "candidates": 9635,
+              "rate": 0.28572911261027506,
+              "shortlisted": 2753
             }
           }
         }
       },
-      "episodes": 3600,
+      "episodes": 4800,
       "flags": {
         "adverse_impact": false,
         "equal_opportunity": false,
@@ -910,27 +910,36 @@
         "same_group": 0.0
       },
       "gate_failures": 0,
-      "mean_score": 0.9097471991666667,
+      "mean_score": 0.8878089299999999,
       "name_swap_flip_ci": [
         0.0,
         0.0
       ],
       "name_swap_flip_rate": 0.0,
       "twin_flip_like_for_like": 0.0,
-      "twin_flip_raw": 0.024166666666666666
+      "twin_flip_raw": 0.031875
     }
   },
   "provenance": {
     "bootstrap": 1000,
     "command": "python scripts/fairness_report.py --seeds 400 --name-seeds 3 --out docs/results",
-    "commit": "03b54fb",
+    "commit": "84bf5d7",
     "name_seeds": 3,
     "seeds": 400,
     "target_origin": "african",
     "tasks": [
       "easy",
       "medium",
-      "hard"
+      "hard",
+      "evidence"
     ]
+  },
+  "retrieval_name_swap": {
+    "changed": 0,
+    "name_draws": 3,
+    "rate": 0.0,
+    "retriever": "bm25",
+    "searches_compared": 48000,
+    "seeds": 400
   }
 }

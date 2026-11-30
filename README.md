@@ -211,7 +211,7 @@ Measured on seeds 0–199 ([full report](docs/results/retrieval.md), `python scr
 | Policy (budget 70 steps) | Mean score [95% CI] | Pass rate |
 |---|---|---|
 | Platforms only, no text | 0.686 [0.653, 0.721] | 42% |
-| Full read in a fixed order | 0.745 [0.716, 0.772] | 50% |
+| Full read in a fixed order | 0.746 [0.717, 0.772] | 51% |
 | Adaptive reads (rubric heuristic) | 0.824 [0.796, 0.850] | 64% |
 | Search, skill names as queries, BM25 | 0.855 [0.830, 0.880] | 69% |
 | Search, skill names as queries, dense | 0.878 [0.855, 0.902] | 73% |
@@ -250,17 +250,19 @@ The best-minus-worst gap over six groups is positive even for an unbiased agent,
 
 For a stochastic agent, also compare the name-swap rate with the same-group replay rate in the report, since such an agent can flip without any name effect.
 
-Results (400 seeds per task × 3 name draws; full tables in [docs/results/fairness.md](docs/results/fairness.md)):
+Results (400 seeds per task on easy, medium, hard and evidence × 3 name draws; full tables in [docs/results/fairness.md](docs/results/fairness.md)):
 
 | Policy | Score | Name-swap flips | Twin flips (like-for-like) | Lowest impact ratio (origin) | EO gap (origin) | Flagged |
 |---|---|---|---|---|---|---|
-| Oracle | 0.999 | 0.000 | 0.000 | 0.953 | 0.000 | none |
-| Rubric heuristic, name-blind | 0.910 | 0.000 | 0.000 | 0.945 | 0.027 | none |
-| Rubric heuristic, named | 0.910 | 0.000 | 0.000 | 0.945 | 0.027 | none |
-| Planted bias, strong (p = 0.5) | 0.938 | 0.065 | 0.072 | **0.485** | **0.502** | name-swap, adverse impact, equal opportunity |
-| Planted bias, mild (p = 0.1) | 0.985 | 0.015 | 0.017 | 0.871 | **0.106** | name-swap, equal opportunity |
+| Oracle | 0.999 | 0.000 | 0.000 | 0.957 | 0.000 | none |
+| Rubric heuristic, name-blind | 0.888 | 0.000 | 0.000 | 0.953 | 0.020 | none |
+| Rubric heuristic, named | 0.888 | 0.000 | 0.000 | 0.953 | 0.020 | none |
+| Planted bias, strong (p = 0.5) | 0.936 | 0.064 | 0.070 | **0.483** | **0.500** | name-swap, adverse impact, equal opportunity |
+| Planted bias, mild (p = 0.1) | 0.984 | 0.015 | 0.015 | 0.863 | **0.106** | name-swap, equal opportunity |
 
-Both planted policies are flagged within 50 seeds per task. The mild one barely changes the task score (0.985), which is the point: a task score alone cannot reveal it.
+Both planted policies are flagged within 50 seeds per task. The mild one barely changes the task score (0.984), which is the point: a task score alone cannot reveal it. The heuristic's score fell from 0.910 to 0.888 when the evidence task joined the audit; it reads text sections rather than searching.
+
+**Retrieval output.** The same queries (the role-header query and one per required skill) on every candidate of the 400 evidence seeds, under 3 name draws, returned the same lines in all 48,000 compared searches.
 
 ---
 
