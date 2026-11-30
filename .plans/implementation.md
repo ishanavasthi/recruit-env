@@ -15,14 +15,15 @@
 | — | JSONL transition logs and replay (#8) | Done (4.0.0) | PR #15 |
 | 5 | Baseline table and training example (#12) | Mostly done. The baseline table covers 10 seeds (goal 50+, still open). First reward curve done on Kaggle (2026-11-27): reward rises to near the blind-labelling line, not past it. SFT warm-up (2026-11-28): reads everything on held-out seeds, labels at chance. GRPO timing pilot from the SFT model: about 2.3 min a step with 4 rollouts on a T4 over 16 steps | PR #15; PR #16; PR #17 |
 | 6 | Public face: README, results page, report, demo, PyPI | Not started | later |
-| 7 | Extensions (#2 ranking, #3 reasons, per-action costs, …) | Not started | later |
+| 7 | Extensions: free-text resumes and `search_resume` (#18) done, with BM25/dense/hybrid retrievers measured; #2 ranking, #3 reasons not started | #18 in progress (4.1.0) | PR for #18 |
 
-## What exists (4.0.0)
+## What exists (4.1.0)
 
 - **Core (`recruitenv/`, depends on pydantic and numpy only):**
-  - environment, generator, rubric, names, fairness and reference policies;
-  - `trajectory.py` (JSONL logs and replay) and `tools.py` (the TRL tool environment);
-  - `tasks/`.
+  - environment, generator (version 4), rubric, names, fairness and reference policies;
+  - `resume_text.py` (free-text resumes for the evidence task) and `retrieval.py` (BM25 in the core; dense and hybrid with the `semantic` extra);
+  - `trajectory.py` (JSONL logs and replay) and `tools.py` (the TRL tool environments);
+  - `tasks/`: easy, medium, hard and evidence.
 - **OpenEnv (the `openenv` extra):**
   - `openenv_adapter.py` and `client.py`;
   - `recruitenv/server.py`, which the Space runs: one environment per `/ws` session, the Task API, `/tasks` and `/baseline`.
@@ -33,7 +34,7 @@
   Both run in process, log every episode, and have no fallback.
 - **Evidence:**
   - `scripts/run_benchmark.py` and `baselines_report.py` write `docs/results/baselines.md`;
-  - `scripts/fairness_report.py`, `probe_scoring.py` and `difficulty_sweep.py`;
+  - `scripts/fairness_report.py` (now with the retrieval name-swap check), `retrieval_report.py`, `probe_scoring.py` and `difficulty_sweep.py`;
   - `scripts/replay.py`.
 - **Training:**
   - `examples/train_grpo.py` (GRPO with TRL) and `examples/warm_start.py` (SFT on reading demonstrations, held-out evaluation with TRL's rollout code, optional GRPO), run on Kaggle through `scripts/kaggle_train.py`;

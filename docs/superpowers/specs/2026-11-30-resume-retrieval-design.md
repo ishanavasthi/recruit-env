@@ -2,7 +2,7 @@
 
 Date: 2026-11-30. Issue: #18. Related: #2 (second ranker), #3 (grounded reasons), #12 (baselines).
 
-Decisions marked **(owner)** came from the owner, through the handoff from the resume thread. Decisions marked **(builder)** were made by the builder and can be questioned; each has its reason.
+Decisions marked **(owner)** came from the owner. Decisions marked **(builder)** were made by the builder and can be questioned; each has its reason.
 
 ## Intent
 
@@ -39,7 +39,7 @@ Today a candidate's resume is one templated sentence and an exact-match skills l
 
 ### Twin gate for text
 
-Twins share every rubric input and get the same text structure (same planted chunks in the same places, same aliases and decoys); only cosmetic tokens differ (employer, title, project and school names). The same query can still return different chunks, because BM25 and embeddings see the cosmetic tokens. So for this task "decided on the same revealed evidence" compares the **evidence tags** revealed for each twin (for example `skill:Docker`, `role:1`), which are content-addressed and identical for twins, together with the platform sources. The decision context records these tags; for the other tasks it is unchanged.
+Twins share every rubric input and get the same text structure (same planted chunks in the same places, same aliases and decoys); only cosmetic tokens differ (employer, title, project and school names). The same query can still return different chunks, because BM25 and embeddings see the cosmetic tokens. So for this task "decided on the same revealed evidence" compares the **evidence tags** revealed for each twin (for example `skill:Docker`, `role:1`), which are content-addressed and identical for twins, together with the platform sources and the sections read in full (a full read also shows which skills are absent). The decision context records these tags; for the other tasks it is unchanged.
 
 ### Fairness
 
@@ -62,6 +62,17 @@ Every existing mutant also runs on `evidence`.
 ## Versioning
 
 `GENERATOR_VERSION` goes from 3 to 4. Generator 4 is generator 3 plus the text; the three existing tasks generate the same bytes, so a log written by generator 3 for them still replays (a test replays every committed log). Logs record the retriever.
+
+## Result
+
+Full numbers in `docs/results/retrieval.md` (seeds 0–199, 95% bootstrap intervals over seeds).
+
+- **Budget (builder, from measurement on seeds 1000–1199):** 70 steps. Platforms and decisions take 40; search with a role query and up to two skill queries per candidate fits; a full read of every resume (70 more) does not.
+- **Retrieval, skill names as queries:** recall@3 0.605 (BM25), 0.900 (dense), 0.900 (hybrid). BM25 finds every skill written under its own name and 2–4% of alias lines; dense finds 71–84% of alias lines but puts a decoy first on 44% of decoy queries (BM25 14%). Hybrid adds nothing over dense.
+- **End to end:** no text 0.686, full read 0.745, adaptive reads 0.824, search with skill names 0.855 (BM25) / 0.878 (dense), search with the alias table 0.997 (BM25) / 0.896 (dense). Differences claimed only where the interval excludes 0: search beats reading; dense beats BM25 with skill names (+0.024); BM25 beats dense with the alias table (+0.101), because a lexical search that returns fewer than k lines proves that an unfound skill is absent.
+- **Contract:** every degenerate policy, including the two search ones, fails every seed by at least 0.4. Keyword ranking alone passes 2 of 200 seeds; bounded at 5% rather than required to fail every seed.
+- **Twin gate:** compares platforms and evidence tags. It caught the first version of the search policy treating a short result list as proof of absence when a cosmetic word had matched (see `.plans/learnings.md`); after the fix, no twin or name-swap flips over 200 seeds × 2 name draws.
+- **Fairness:** the retrieval name-swap check found no changed result (see `docs/results/fairness.md`).
 
 ## Not done
 

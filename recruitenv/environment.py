@@ -471,7 +471,8 @@ def decision_sources(s: EpisodeState, cid: str) -> list[str]:
     """What was revealed for *cid*: the context the twin gate compares.
 
     The rubric sources revealed; on a task with free-text resumes, the
-    platform sources and the evidence tags of the lines seen (``span:skill:...``,
+    platform sources, the sections read in full (``read:...``, which also show
+    what is absent) and the evidence tags of the lines seen (``span:skill:...``,
     ``span:role:...``), since twins' lines differ in cosmetic words.
     """
     record = s.revealed_data.get(cid)
@@ -479,7 +480,8 @@ def decision_sources(s: EpisodeState, cid: str) -> list[str]:
     if not candidate.resume_text:
         return revealed_sources(record)
     platforms = sorted(p for p in rubric.PLATFORMS if p in ((record or {}).get("platforms") or {}))
-    return platforms + [f"span:{t}" for t in resume_text.evidence_tags(record, candidate.resume_text)]
+    full = sorted(f"read:{sec}" for sec in ((record or {}).get("resume_sections") or {}))
+    return platforms + full + [f"span:{t}" for t in resume_text.evidence_tags(record, candidate.resume_text)]
 
 
 def _attach_text(ep: Any, seed: int) -> None:

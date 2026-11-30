@@ -23,7 +23,7 @@ Updated 2026-11-29. The living build log is in [`.plans/`](../../.plans/implemen
 | 4. Standalone core, OpenEnv adapter | Done | 4.0.0, PR #15 ([spec](../superpowers/specs/2026-11-25-standalone-core-logs-baselines-design.md)) |
 | 5. Show learning | Baseline table done at 10 seeds (the goal is 50+, still open in #12); training example done; first reward curve done on a free Kaggle T4 ([results](../results/training.md), [spec](../superpowers/specs/2026-11-27-reward-curve-design.md)): training reward rises to near the blind-labelling line, not past it; a supervised warm-up ([spec](../superpowers/specs/2026-11-27-warm-start-design.md)) teaches the model to read everything on held-out seeds but not to judge (labels at chance); a GRPO timing pilot from the SFT model (2026-11-28): about 2.3 minutes a step with 4 rollouts on a T4, so at that rate a full GRPO run would fit in one free session | 4.0.0, PR #15; PR #16; PR #17 |
 | 6. Public face | Not started | a later PR |
-| 7. Extensions | Not started | later |
+| 7. Extensions | Free-text resumes and `search_resume` with BM25, dense and hybrid retrievers, measured (#18, [spec](../superpowers/specs/2026-11-30-resume-retrieval-design.md), [results](../results/retrieval.md)); #2 ranking and #3 reasons not started | 4.1.0, PR for #18 |
 
 The Hugging Face Space runs 4.0.0 (redeployed 2026-11-25).
 

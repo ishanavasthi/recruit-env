@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from recruitenv import __version__  # noqa: E402
 from recruitenv.environment import RecruitmentEnvironment  # noqa: E402
+from recruitenv.models import SearchResumeAction  # noqa: E402
 from recruitenv.names import NAME_TABLE  # noqa: E402
 from recruitenv.server import app  # noqa: E402
 
@@ -64,16 +65,17 @@ def test_health_and_metadata():
 def test_schema_has_flat_action_and_reset_params():
     schema = client.get("/schema").json()
     props = schema["action"]["properties"]
-    assert set(props["type"]["enum"]) == {"read_resume_section", "check_platform", "make_decision"}
-    assert {"task", "name_seed", "name_blind"} <= set(schema["reset"]["properties"])
+    assert set(props["type"]["enum"]) == {"read_resume_section", "check_platform", "make_decision", "search_resume"}
+    assert {"query", "k"} <= set(props)
+    assert {"task", "name_seed", "name_blind", "retriever"} <= set(schema["reset"]["properties"])
 
 
 def test_tasks_route_and_task_api():
     body = client.get("/tasks").json()
-    assert [t["id"] for t in body["tasks"]] == ["easy", "medium", "hard"]
+    assert [t["id"] for t in body["tasks"]] == ["easy", "medium", "hard", "evidence"]
     assert "properties" in body["action_schema"]
     assert client.get("/recruitenv/splits").json()
-    assert client.post("/recruitenv/num_tasks", json={"split": "test"}).json() in (3, {"num_tasks": 3})
+    assert client.post("/recruitenv/num_tasks", json={"split": "test"}).json() in (4, {"num_tasks": 4})
     task = client.post("/recruitenv/task", json={"split": "test", "index": 2}).json()
     assert json.dumps(task).count('"hard"') >= 1
     assert client.post("/recruitenv/task", json={"split": "test", "index": 9}).status_code == 400
@@ -81,7 +83,7 @@ def test_tasks_route_and_task_api():
 
 def test_baseline_route():
     body = client.get("/baseline").json()
-    assert set(body["scores"]) == {"easy_task", "medium_task", "hard_task"}
+    assert set(body["scores"]) == {"easy_task", "medium_task", "hard_task", "evidence_task"}
     assert body["scores"]["easy_task"] >= 0.75
 
 
@@ -211,3 +213,18 @@ def test_no_ground_truth_reachable_mid_episode():
     for body in bodies:
         leaked = _keys(body) & _FORBIDDEN_KEYS
         assert not leaked, f"leaked {leaked}"
+
+
+def test_search_resume_over_the_websocket():
+    ref = RecruitmentEnvironment()
+    ref.reset("evidence", 7)
+    cid = ref.state().candidates_summary[1]["id"]
+    expected = ref.step(SearchResumeAction(candidate_id=cid, query="role years months", k=4))[3]["data"]
+    with session() as ws:
+        s = Session(ws)
+        s.reset(task="evidence", seed=7)
+        r = s.step(type="search_resume", candidate_id=cid, query="role years months", k=4)
+        assert r["observation"]["last_action_result"]["data"] == expected
+        assert r["observation"]["step_number"] == 1
+        bad = s.step(type="search_resume", candidate_id=cid, query="...")
+        assert bad["observation"]["error"] and bad["observation"]["step_number"] == 1

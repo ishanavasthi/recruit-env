@@ -1,6 +1,6 @@
 """RecruitEnv — RL environment for candidate pipeline triage."""
 
-__version__ = "4.0.0"
+__version__ = "4.1.0"
 
 from recruitenv.environment import RecruitmentEnvironment
 from recruitenv.models import (

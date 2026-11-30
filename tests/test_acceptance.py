@@ -47,3 +47,62 @@ def test_c17_easy_heuristic_passes(criteria) -> None:
 def test_generation_is_cheap(criteria) -> None:
     mean, worst = criteria["attempts_mean_max"]
     assert mean <= 5 and worst < 100
+
+
+# ---------------------------------------------------------------------------
+# evidence task (#18): search must pay off, and the committed report must say so
+# ---------------------------------------------------------------------------
+
+
+def _evidence_scores(policy) -> list[float]:
+    from recruitenv.environment import RecruitmentEnvironment
+
+    out = []
+    for seed in range(N):
+        env = RecruitmentEnvironment()
+        env.reset("evidence", seed)
+        policy(env)
+        out.append(env.state().episode_score)
+    return out
+
+
+def _paired_ci(a: list[float], b: list[float], boot: int = 1000) -> tuple[float, float, float]:
+    import numpy as np
+
+    d = np.array(a) - np.array(b)
+    rng = np.random.default_rng(0)
+    means = d[rng.integers(0, len(d), size=(boot, len(d)))].mean(1)
+    return float(d.mean()), float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
+
+
+def test_evidence_search_beats_reading_and_no_text() -> None:
+    from recruitenv import policies
+
+    search = _evidence_scores(policies.rubric_with_search)
+    assert sum(search) / N >= 0.95
+    for baseline in (policies.platforms_only, policies.text_full_read, policies.rubric_heuristic):
+        diff, lo, _ = _paired_ci(search, _evidence_scores(baseline))
+        assert diff > 0 and lo > 0, baseline.__name__
+
+
+REPORT = Path(__file__).resolve().parent.parent / "docs" / "results" / "retrieval.json"
+
+
+@pytest.mark.skipif(not REPORT.exists(), reason="run scripts/retrieval_report.py")
+def test_committed_retrieval_report_backs_the_readme() -> None:
+    import json
+
+    r = json.loads(REPORT.read_text())
+    assert r["provenance"]["seeds"] >= 200
+    ret = r["retrieval"]
+    assert ret["by_retriever"]["dense"]["recall@3"]["value"] > ret["by_retriever"]["bm25"]["recall@3"]["value"]
+    assert ret["paired_differences"]["dense - bm25"]["recall@3"]["excludes_zero"]
+    diffs = r["end_to_end"]["paired_differences"]
+    for claim in (
+        "search, alias-table queries, bm25 vs platforms only (no text)",
+        "search, alias-table queries, bm25 vs adaptive reads (rubric_heuristic)",
+        "search, canonical queries, bm25 vs adaptive reads (rubric_heuristic)",
+        "search, canonical queries, dense vs search, canonical queries, bm25",
+        "search, alias-table queries, bm25 vs search, alias-table queries, dense",
+    ):
+        assert diffs[claim]["excludes_zero"] and diffs[claim]["diff"] > 0, claim

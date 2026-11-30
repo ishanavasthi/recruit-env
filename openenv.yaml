@@ -1,6 +1,6 @@
 spec_version: 1
 name: recruitenv
-version: "4.0.0"
+version: "4.1.0"
 description: >
   RL environment for candidate pipeline triage. An agent reveals evidence
   under a step budget and decides each candidate against a job description,
@@ -18,6 +18,8 @@ tasks:
     description: Conflicted Signals (8 candidates, shortlist 3, two conflicted, 50 steps)
   - id: hard
     description: Batch Triage (20 candidates, shortlist 5, 50 steps; must prioritise)
+  - id: evidence
+    description: Evidence Search (10 candidates, shortlist 3, 70 steps; free-text resumes, search_resume)
 
 validation:
   reward:
@@ -33,6 +35,6 @@ validation:
     verifier:
       kind: reward_channel      # the terminal reward is the grader's score
     task_api: true
-    declared_task_count: {test: 3}
+    declared_task_count: {test: 4}
   types:
-    tags: [triage, hiring, fairness]
+    tags: [triage, hiring, fairness, retrieval]

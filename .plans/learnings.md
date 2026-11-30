@@ -2,6 +2,18 @@
 
 Newest first.
 
+## 2026-11-30: free-text resumes and search (#18)
+
+- **What:** an `evidence` task where skills and years are written into free-text resumes (aliases, project-only mentions, decoys, dated roles) and a `search_resume` action. On seeds 0–199, search beats every reading policy, dense retrieval finds alias-written evidence BM25 misses (recall@3 0.900 against 0.605), and with the published alias table BM25 wins end to end (0.997 against 0.896 dense) because a short lexical result list proves absence.
+- **Why:** the old resume was one templated sentence and an exact-match skills list, so retrieval had nothing to find.
+- **Gotchas:**
+  - The twin gate caught the reference search policy deciding twins differently on the same evidence: it treated "fewer than k results" as an exhaustive search, and a cosmetic project name ("tool-kit") matched the dbt alias "data build tool" for one twin only. Fixed with BM25 stopwords and by counting a search as exhaustive only when its lowest line carries no skill. Any signal a policy infers from result counts can leak cosmetic words.
+  - Adding a field to a model changes every hash of its dump. The pinned generator hashes now exclude the new empty `resume_text`, and the field lives on the verifier-only profile, not the observation, so committed logs still replay.
+  - Multi-step actions break policies that reserve budget assuming each action costs one step; they need the action's cost before acting.
+  - `model2vec`'s `from_pretrained` has no revision argument: pin with `huggingface_hub.snapshot_download(revision=...)` and load the local path.
+  - Keyword ranking with no platforms uses real evidence (skills are a rubric input), so like blind quota filling it passes a few seeds (2 of 200); bound it rather than require it to fail every seed.
+- **Takeaway:** measure retrieval separately from the score, and by how the evidence is written. The overall recall mostly reflects the mix of canonical and alias lines the generator chose; the per-stratum table shows what each retriever can and cannot find.
+
 ## 2026-11-28: GRPO from the warm-up model is affordable on a T4
 
 - **What:** a 42-minute Kaggle pilot of GRPO from run 2's plain SFT model, 4 against 8 rollouts a step on the notebook's two T4s. About 138 s a step with 4 rollouts and 225 s with 8, about 90% of it rollouts; peak memory 5.8 and 6.7 GB. Rollouts kept the full-read protocol on most steps (no completion cut off, every step's group had reward spread); the 4-rollout arm drifted on its last two steps.
