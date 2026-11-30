@@ -43,6 +43,9 @@ The reward curve and a supervised warm-up; these do not change the `recruitenv` 
 - `scripts/kaggle_train.py` embeds both scripts and runs either (`--script`), and sets `expandable_segments` for CUDA memory.
 - `examples/train_grpo.py` carries the T4 attention fix (repeat key/value heads instead of grouped-query SDPA), passes `use_cache=True` to generation, logs each step's time split between rollouts and the update, and records peak memory when a run fails.
 - `scripts/kaggle_train.py`: `--dataset-source` and `--kernel-source` mount inputs, an `input:<path>` argument resolves under `/kaggle/input` (the notebook stops before installing if it is missing or holds no weights), and `--hard-minutes` kills runs at a notebook wall-clock limit.
+- `examples/train_grpo.py`: `--temperature` (rollout sampling temperature), `--lr-scheduler` (`constant` when the wall clock ends the run), `--save-every N` (weights and tokenizer to `checkpoint/` every N steps, replaced atomically), and `--save-model` now also saves after a training error.
+- `examples/warm_start.py pipeline --sft-model PATH` starts GRPO from an existing SFT model, keeping `--eval-minutes` plus 10 minutes for the evaluation; the evaluation falls back to the latest checkpoint when GRPO fails or is killed, and `pipeline.json` records which model was evaluated, its step and the package versions.
+- `scripts/kaggle_train.py` pins `trl==1.19.0` and `transformers==5.20.2`, the versions every recorded run used.
 - `scripts/warm_start_report.py` plots held-out score, reading and correct labels by stage, with paired bootstrap intervals.
 - `scripts/training_references.py` scores blind and reference policies on the training seeds; `scripts/training_report.py` draws the curve against them and compares early and late windows with a bootstrap interval.
 

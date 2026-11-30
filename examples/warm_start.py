@@ -33,6 +33,14 @@ ranked by the rubric estimate, so the model is shown the aggregation step.
     # the whole run: [base eval] -> SFT -> eval -> [GRPO -> eval]
     python examples/warm_start.py pipeline --out outputs/warm --base-eval --deadline-minutes 600
 
+    # GRPO from an existing SFT model, then the same evaluation
+    python examples/warm_start.py pipeline --out outputs/grpo --sft-model outputs/warm/sft/model --grpo \
+        "--grpo-args=--temperature 1.0 --save-every 20"
+
+GRPO runs with ``--save-model``; if it fails or is killed, the evaluation
+uses the model saved after the failure or the latest ``--save-every``
+checkpoint, and ``pipeline.json`` records which one and its step.
+
 The evaluation loop follows TRL's rollout loop (prompt rendering, tool-call
 parsing, tool execution and tool-result tokens use TRL's own functions), so a
 model is evaluated on the same token sequences it is trained on.
@@ -264,8 +272,10 @@ def greedy_generator(model, tok, max_new_tokens: int):
     import torch
     from transformers import GenerationConfig
 
+    # use_cache: a model saved after gradient-checkpointed training has use_cache=False in its config
     cfg = GenerationConfig(do_sample=False, max_new_tokens=max_new_tokens, eos_token_id=eos_ids(tok),
-                           pad_token_id=tok.pad_token_id or tok.eos_token_id, repetition_penalty=1.0)
+                           pad_token_id=tok.pad_token_id or tok.eos_token_id, repetition_penalty=1.0,
+                           use_cache=True)
 
     @torch.no_grad()
     def generate(ids: list[int], limit: int) -> list[int]:
@@ -453,20 +463,27 @@ def pipeline(args: argparse.Namespace) -> None:
 
     ev = dict(task=args.task, seeds=seeds, max_turns=args.max_turns, max_completion=args.max_completion_length,
               max_new_tokens=args.max_new_tokens, cpu=args.cpu, max_minutes=args.eval_minutes)
+    record("versions", **package_versions())
     try:
         if args.base_eval:
             record("base_eval", status="done", **evaluate(args.model, out=out / "eval_base", **ev))
-        record("sft", status="done", **sft(args.model, args.task, args.sft_episodes, args.ranking, out / "sft",
-                                            args.sft_epochs, args.sft_learning_rate, args.sft_grad_accum,
-                                            args.optim, args.sft_precision, args.cpu))
-        sft_model = str(out / "sft" / "model")
-        summary = evaluate(sft_model, out=out / "eval_sft", **ev)
-        record("sft_eval", status="done", **summary)
+        if args.sft_model:
+            sft_model = args.sft_model
+            record("sft", status="given", model=sft_model)
+            # an evaluation stops at --eval-minutes, so that bounds the time to keep for it
+            reserve = (args.eval_minutes or 120) + 10
+        else:
+            record("sft", status="done", **sft(args.model, args.task, args.sft_episodes, args.ranking, out / "sft",
+                                                args.sft_epochs, args.sft_learning_rate, args.sft_grad_accum,
+                                                args.optim, args.sft_precision, args.cpu))
+            sft_model = str(out / "sft" / "model")
+            summary = evaluate(sft_model, out=out / "eval_sft", **ev)
+            record("sft_eval", status="done", **summary)
+            reserve = summary["minutes"] * 1.3 + 5
     except Exception as exc:
         record("failed", status=f"{type(exc).__name__}: {exc}")
         raise
 
-    reserve = summary["minutes"] * 1.3 + 5
     grpo_minutes = left() - reserve
     if not args.grpo or grpo_minutes < args.min_grpo_minutes:
         record("grpo", status="skipped", minutes_available=round(grpo_minutes, 1))
@@ -479,8 +496,35 @@ def pipeline(args: argparse.Namespace) -> None:
     print("[pipeline] running:", " ".join(argv), flush=True)
     code = subprocess.run(argv).returncode
     record("grpo", status="done" if code == 0 else f"exit {code}", minutes_available=round(grpo_minutes, 1))
-    if code == 0 and (out / "grpo" / "model").exists():
-        record("grpo_eval", status="done", **evaluate(str(out / "grpo" / "model"), out=out / "eval_grpo", **ev))
+    trained = trained_model(out / "grpo")
+    if trained is None:
+        record("grpo_eval", status="skipped: no saved model")
+        return
+    model, step = trained
+    record("grpo_eval", status="done", evaluated=str(model), step=step,
+           **evaluate(str(model), out=out / "eval_grpo", **ev))
+
+
+def trained_model(grpo_out: Path) -> tuple[Path, int | None] | None:
+    """The final (or after-failure) model, else the latest checkpoint, with the step it was saved at."""
+    for name in ("model", "checkpoint"):
+        folder = grpo_out / name
+        if (folder / "config.json").exists():
+            step = folder / "step.txt"
+            return folder, int(step.read_text()) if step.exists() else None
+    return None
+
+
+def package_versions() -> dict:
+    from importlib.metadata import PackageNotFoundError, version
+
+    out = {}
+    for name in ("recruitenv", "trl", "transformers", "torch", "accelerate", "datasets"):
+        try:
+            out[name] = version(name)
+        except PackageNotFoundError:
+            out[name] = None
+    return out
 
 
 def main() -> None:
@@ -512,6 +556,8 @@ def main() -> None:
     p.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
     p.add_argument("--out", required=True)
     p.add_argument("--base-eval", action="store_true", help="evaluate the starting model first")
+    p.add_argument("--sft-model", default=None,
+                   help="skip SFT and its evaluation and start GRPO from this model")
     p.add_argument("--ranking", action="store_true", help="demonstrations write a rubric ranking before deciding")
     p.add_argument("--sft-episodes", type=int, default=400)
     p.add_argument("--sft-epochs", type=float, default=2)
