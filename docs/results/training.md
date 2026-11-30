@@ -1,9 +1,10 @@
 # Training on RecruitEnv
 
-Two runs of Qwen2.5-0.5B-Instruct on the **easy** task, each on a free Kaggle T4 notebook.
+Two runs of Qwen2.5-0.5B-Instruct on the **easy** task, each on a free Kaggle T4 notebook, and a timing pilot.
 
 - **Run 1, GRPO from the instruct model (2026-11-26/27).** Training reward rose from 0.06 to 0.33 and stopped just below the score of shortlisting everyone blind (0.369). The model learned to label the pool without reading. Its episode limits only allowed about 18 of 50 reveals.
 - **Run 2, supervised warm-up on reading demonstrations (2026-11-27/28).** On held-out seeds the model makes 50 accepted reveal calls and decides everyone in every episode, but its labels are no better than chance: 0.27, below the blind line. Reading is learnable by imitation; judging the evidence was not, at this size and with this data.
+- **GRPO timing pilot from the warm-up model (2026-11-28).** One GRPO step takes about 2.3 minutes with 4 rollouts and 3.8 minutes with 8 on a T4, at 5.8–6.7 GB peak memory, and the rollouts still read the whole pool. At that rate, and if episodes stay this length, a full GRPO run after the warm-up would fit in one free Kaggle session. The pilot was too short to say anything about learning.
 
 ## Run 1: GRPO from the instruct model
 
@@ -143,7 +144,7 @@ Four short pilots (about 2.2 GPU hours) came before the full run:
 - **Full fine-tuning with AdamW ran out of memory** on a T4 at about 6,600 tokens. Adafactor, which keeps almost no optimizer state, fixed the optimizer part.
 - **Attention ran out of memory.** With no padding mask, transformers asks SDPA for grouped-query attention (`enable_gqa`; Qwen2.5 has 14 query heads and 2 key/value heads). On a T4 that only runs on the math kernel, which builds the full score matrix: about 2.3 GB per layer at 6,600 tokens. `examples/warm_start.py` now makes transformers repeat the key/value heads, and allows only the memory-efficient kernel during SFT. Peak memory fell from 13.9 GB (then out of memory) to 5.4 GB.
 - **fp32 SFT was slow:** about 17 seconds per demonstration against about 4 in fp16 mixed precision.
-- **GRPO after SFT was not tried in the full run.** In one pilot, one GRPO step (8 rollouts, 2 per micro-batch, up to 7,000 completion tokens) took 21 minutes, and the second step ran out of memory in attention. That pilot started from a model trained on only 16 demonstrations, which did not end its turns, so its rollouts ran to the length limit; it also ran before the attention fix above, which `train_grpo.py` does not have. It was not re-measured, so the speed of GRPO from the final SFT model is unknown, and the pipeline's `--grpo` stage is untested beyond that one step.
+- **GRPO after SFT was not tried in the full run.** In one pilot, one GRPO step (8 rollouts, 2 per micro-batch, up to 7,000 completion tokens) took 21 minutes, and the second step ran out of memory in attention. That pilot started from a model trained on only 16 demonstrations, which did not end its turns, so its rollouts ran to the length limit, and it ran before the attention fix above. The [timing pilot](#grpo-timing-pilot-from-the-warm-up-model) re-measured it from the final model.
 - **An SFT model trained on 16 demonstrations** read the first candidate's five sources and then repeated reads without stopping. After 64 demonstrations, 8 pilot episodes each made 50 accepted reveal calls, and 5 of the 8 went on to decide.
 
 ### Reproduce
@@ -154,12 +155,51 @@ python scripts/kaggle_train.py push --slug recruitenv-warm-start --script warm_s
   --sft-episodes 1000 --sft-epochs 2 --sft-grad-accum 8 --sft-precision fp16 --seeds 0:100 --eval-minutes 120
 ```
 
-The notebook ran 274 minutes. Raw outputs for both arms (pipeline status, SFT log, every evaluated episode with three full transcripts, console logs) are in [`training/run-2026-11-28-warm/`](training/run-2026-11-28-warm/). The trained weights stay in the private Kaggle notebook's output. The plot and [warm_start_summary.json](training/warm_start_summary.json) are regenerated with:
+The notebook ran 274 minutes. Raw outputs for both arms (pipeline status, SFT log, every evaluated episode with three full transcripts, console logs) are in [`training/run-2026-11-28-warm/`](training/run-2026-11-28-warm/). The trained weights stay in the private Kaggle notebook's output; the plain SFT model is also a private Kaggle dataset, used by the timing pilot. The plot and [warm_start_summary.json](training/warm_start_summary.json) are regenerated with:
 
 ```
 uv run scripts/warm_start_report.py --run docs/results/training/run-2026-11-28-warm \
   --references docs/results/training/references_eval.json --out docs/results/training
 ```
+
+## GRPO timing pilot from the warm-up model
+
+Run 2 left one question open: is GRPO from the warm-up model affordable on a free T4? This pilot ran GRPO from run 2's plain SFT model on both of a Kaggle notebook's T4s, 2026-11-28, with only the number of rollouts per step differing between them. It measured cost and checked that the rollouts behave like the warm-up model; at 10–16 steps it says nothing about learning.
+
+| | 4 rollouts a step | 8 rollouts a step |
+|---|---|---|
+| Steps in 38 minutes of training | 16 | 10 |
+| Seconds per step, median (range) | 138 (132–209) | 225 (220–305) |
+| Share of the step spent on rollouts (generation, tool calls, reward) | 91% | 90% |
+| Seconds per rollout | 34 | 28 |
+| Peak GPU memory | 5.8 GB | 6.7 GB |
+| Steps where every rollout made 50 reveals and 10 decisions | 8 of 16 | 8 of 10 |
+| Steps with no reward spread within the group | 0 | 0 |
+| Training reward, mean over all steps | 0.26 | 0.27 |
+
+- **Cost.** About 2.3 minutes a step with 4 rollouts and 3.8 with 8, almost all of it generation. At the measured rate, a 9-hour session holds roughly 230 steps of 4 or 140 steps of 8, both about 1,000 training episodes, if episodes stay this length. Run 1 showed that they may not: its episodes grew during training and a short test did not predict the crash. A step of eight rollouts takes 1.6 times as long as a step of four, because generation runs as one batch.
+- **Behaviour.** Rollouts kept the warm-up model's protocol on most steps: 50 accepted reveals and all 10 decisions in every rollout on 8 of 16 and 8 of 10 steps, and no completion cut off at the length limit. The 4-rollout arm's last two steps drifted: step 15 averaged 69 tool calls an episode with 13% failing and took 209 s, and step 16 averaged 47.5 reveals and 7.5 decisions. Training reward stayed where run 2's held-out score was (about 0.27), as expected after so few steps.
+- **Low entropy.** The model's per-token entropy was about 0.005 at TRL's default sampling temperature of 1.0, so rollouts of the same seed differ mainly in a few label choices. The groups still had reward spread on every step, but exploration will be narrow. A higher sampling temperature is the first thing to try if a full run stays flat; `train_grpo.py` has no flag for it yet.
+- **Against the earlier pilot's 21-minute step.** That pilot differed in several ways, and this one did not separate their effects. Its model did not end its turns, so its rollouts ran to the 7,000-token episode limit (which counts tool results). The final model ends its turns, generating about 1,660 tokens of its own per episode (TRL's `completions/mean_length`, which excludes tool results; with them a full read is about 6,000). The earlier pilot also ran without the attention fix (now in `train_grpo.py`) and with 2 rollouts per micro-batch instead of 1.
+
+Settings:
+- learning rate 1e-6, Adafactor, fp16 mixed precision, micro-batch 1 with gradient accumulation equal to the rollouts per step;
+- up to 7,000 completion tokens and 20 tool-calling turns;
+- training seeds from 20,000, away from the demonstrations (10,000–10,999) and the evaluation seeds.
+
+Both versions of the notebook queued for hours with no error: the first mounted run 2's notebook output, the second the same model uploaded as a private Kaggle dataset. Meanwhile a GPU notebook with internet off started at once. The second version ran about 5½ hours after it was pushed; the cause of the wait is unknown.
+
+Reproduce:
+
+```
+python scripts/kaggle_train.py push --slug recruitenv-grpo-from-sft \
+  --dataset-source <owner>/recruitenv-sft-plain --hard-minutes 52 \
+  --arm "g4=--num-generations 4 --grad-accum 4" --arm "g8=--num-generations 8 --grad-accum 8" \
+  -- --model input:recruitenv-sft-plain --seed-start 20000 --batch-size 1 --optim adafactor \
+     --precision fp16 --max-completion-length 7000 --max-tool-calls 20 --max-minutes 38
+```
+
+The notebook ran 42 minutes. Per-step logs (time split between rollouts and the update, reward, reveals, decisions, peak memory) for both arms are in [`training/run-2026-11-28-grpo-from-sft/`](training/run-2026-11-28-grpo-from-sft/).
 
 ## What the two runs say about the environment
 
@@ -170,6 +210,6 @@ uv run scripts/warm_start_report.py --run docs/results/training/run-2026-11-28-w
 
 - **Teach the aggregation with a denser signal.** For example SFT on the ranking line alone, with many more examples than episodes, or a reward on the ranking's rank correlation before the decisions.
 - **A larger model** (1.5B–3B with LoRA) for the same SFT. This needs a GPU with more memory or LoRA plus the attention fix above.
-- **GRPO from the SFT model.** First time one step from the final SFT checkpoint with the attention fix added to `train_grpo.py`; if it is still slow on a T4, use a faster GPU (TRL's vLLM generation needs a newer one).
+- **A full GRPO run from the SFT model.** At the pilot's rate it would fit in one free Kaggle session (about 1,000 training episodes) if episodes stay this length. Follow it with the same held-out evaluation as run 2. Watch the low entropy, and add a temperature flag in case the reward stays flat.
 - **Medium and hard**, where the budget does not cover a full read, so choosing what to read matters.
 - **Run 1's failed tool calls.** Save rollouts (`--log-completions`) to find out why most late calls failed.

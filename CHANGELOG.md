@@ -9,6 +9,7 @@ Roadmap Phase 5, the reward curve and a supervised warm-up (part of #12). The `r
 - First GRPO reward curve: Qwen2.5-0.5B-Instruct on easy, 168 steps on a free Kaggle T4. Training reward rose from 0.06 to 0.33, close to the 0.369 of shortlisting everyone blind (every 20-step window below it); by the end the model made no accepted reveal calls. Write-up, plot and raw outputs: [docs/results/training.md](docs/results/training.md).
 - The run-1 write-up now states what its limits allowed: a full read is about 6,000 completion tokens, the run allowed 2,560, and a rubric heuristic limited to the ~18 reveals that fit scores about 0.5.
 - Second run: SFT of the same model on 1,000 demonstrations that read every source, then greedy evaluation on held-out seeds 0–96 / 0–91. Every episode makes 50 accepted reveal calls (in the six kept transcripts, all 50 distinct sources) and decides everyone, but labels are at chance (3.5 of 10 correct), so the score is 0.27, below shortlisting everyone (0.369). A variant whose demonstrations write the rubric ranking before deciding shows no detected difference (+0.003, 95% CI −0.040 to +0.046); its written rankings do not follow the evidence.
+- GRPO timing pilot from the SFT model, on Kaggle's two T4s: about 138 s a step with 4 rollouts and 225 s with 8 (about 90% rollouts), peak 5.8–6.7 GB, with rollouts that keep the full-read protocol on most steps. The earlier 21-minute step came from a model that never ended its turns, without the attention fix. Logs: `docs/results/training/run-2026-11-28-grpo-from-sft/`.
 
 ### Training tools
 
@@ -20,6 +21,8 @@ Roadmap Phase 5, the reward curve and a supervised warm-up (part of #12). The `r
 - `examples/warm_start.py`: demonstrations from `rubric_full_read` in TRL's conversation format (batched tool calls), SFT with Adafactor and fp16, held-out evaluation that reuses TRL's prompt rendering, parser and tool-result tokens, and an optional GRPO stage. `tests/test_warm_start.py` checks that a demonstration replayed through the evaluation loop gives exactly the tokens SFT trains on.
 - `examples/train_grpo.py`: `--seed-start`, `--save-model` and `--optim`; the prompt now ends with a blank line before the environment's opening text.
 - `scripts/kaggle_train.py` embeds both scripts and runs either (`--script`), and sets `expandable_segments` for CUDA memory.
+- `examples/train_grpo.py` carries the T4 attention fix (repeat key/value heads instead of grouped-query SDPA), passes `use_cache=True` to generation, logs each step's time split between rollouts and the update, and records peak memory when a run fails.
+- `scripts/kaggle_train.py`: `--dataset-source` and `--kernel-source` mount inputs, an `input:<path>` argument resolves under `/kaggle/input` (the notebook stops before installing if it is missing or holds no weights), and `--hard-minutes` kills runs at a notebook wall-clock limit.
 - `scripts/warm_start_report.py` plots held-out score, reading and correct labels by stage, with paired bootstrap intervals.
 - `scripts/training_references.py` scores blind and reference policies on the training seeds; `scripts/training_report.py` draws the curve against them and compares early and late windows with a bootstrap interval.
 

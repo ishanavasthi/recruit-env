@@ -1,0 +1,42 @@
+{
+  "args": {
+    "model": "/kaggle/input/recruitenv-sft-plain",
+    "task": "easy",
+    "episodes": 512,
+    "seed_start": 20000,
+    "max_steps": 200,
+    "num_generations": 8,
+    "batch_size": 1,
+    "grad_accum": 8,
+    "max_completion_length": 7000,
+    "max_tool_calls": 20,
+    "learning_rate": 1e-06,
+    "optim": "adafactor",
+    "precision": "fp16",
+    "max_minutes": 38.0,
+    "stop_flat_steps": 0,
+    "log_completions": false,
+    "output_dir": "/kaggle/working/grpo/g8",
+    "save_model": false,
+    "cpu": false
+  },
+  "precision": "fp16",
+  "gpus": [
+    "Tesla T4"
+  ],
+  "python": "3.13.16",
+  "versions": {
+    "recruitenv": "4.0.0",
+    "trl": "1.19.0",
+    "transformers": "5.20.2",
+    "torch": "2.11.0+cu130"
+  },
+  "train_seeds": [
+    20000,
+    20511
+  ],
+  "status": "finished",
+  "minutes": 41.58,
+  "steps": 10,
+  "peak_gpu_gb": 6.65
+}

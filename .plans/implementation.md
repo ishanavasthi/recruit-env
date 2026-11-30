@@ -13,7 +13,7 @@
 | — | Hugging Face Space redeployed to 4.0.0 | Done 2026-11-25 | Space commit `f15a1ca` |
 | 4 | Standalone core, OpenEnv adapter, concurrency (#11) | Done (4.0.0) | PR #15 |
 | — | JSONL transition logs and replay (#8) | Done (4.0.0) | PR #15 |
-| 5 | Baseline table and training example (#12) | Mostly done. The baseline table covers 10 seeds (goal 50+, still open). First reward curve done on Kaggle (2026-11-27): reward rises to near the blind-labelling line, not past it. SFT warm-up (2026-11-28): reads everything on held-out seeds, labels at chance | PR #15; PR #16 |
+| 5 | Baseline table and training example (#12) | Mostly done. The baseline table covers 10 seeds (goal 50+, still open). First reward curve done on Kaggle (2026-11-27): reward rises to near the blind-labelling line, not past it. SFT warm-up (2026-11-28): reads everything on held-out seeds, labels at chance. GRPO timing pilot from the SFT model: about 2.3 min a step with 4 rollouts on a T4 over 16 steps | PR #15; PR #16; PR #17 |
 | 6 | Public face: README, results page, report, demo, PyPI | Not started | later |
 | 7 | Extensions (#2 ranking, #3 reasons, per-action costs, …) | Not started | later |
 
