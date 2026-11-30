@@ -4,8 +4,8 @@ A log has three kinds of record, each a JSON object with a ``kind`` field:
 
 ``header``
     ``episode_id``, ``task``, ``seed``, ``name_seed``, ``name_blind``,
-    ``generator_version``, ``package_version``, ``agent``, ``model`` and
-    ``started_at``.
+    ``retriever``, ``generator_version``, ``package_version``, ``agent``,
+    ``model`` and ``started_at``.
 ``step``
     ``step`` (the step number after the action, or the unchanged number for a
     rejected action), ``action``, ``revealed`` (only what this step revealed),
@@ -40,7 +40,7 @@ from pydantic import TypeAdapter
 
 from recruitenv.environment import RecruitmentEnvironment
 from recruitenv.models import Action, Observation
-from recruitenv.profile_factory import GENERATOR_VERSION
+from recruitenv.profile_factory import COMPATIBLE_VERSIONS, GENERATOR_VERSION
 
 _ACTION = TypeAdapter(Action)
 
@@ -99,10 +99,11 @@ class LoggedEnvironment:
         self._fh.write(canonical(record) + "\n")
         self._fh.flush()
 
-    def reset(self, task_id: str, seed: int = 42, name_seed: int = 0, name_blind: bool = False) -> Observation:
+    def reset(self, task_id: str, seed: int = 42, name_seed: int = 0, name_blind: bool = False,
+              retriever: str = "bm25") -> Observation:
         if self._fh is not None:
             raise RuntimeError("LoggedEnvironment writes one episode; make a new one per episode")
-        obs = self._env.reset(task_id, seed, name_seed=name_seed, name_blind=name_blind)
+        obs = self._env.reset(task_id, seed, name_seed=name_seed, name_blind=name_blind, retriever=retriever)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._fh = self.path.open("w", encoding="utf-8")
         self.episode_id = uuid.uuid4().hex
@@ -113,6 +114,7 @@ class LoggedEnvironment:
             "seed": seed,
             "name_seed": name_seed,
             "name_blind": name_blind,
+            "retriever": retriever,
             "generator_version": GENERATOR_VERSION,
             "package_version": package_version(),
             "agent": self.agent,
@@ -176,15 +178,17 @@ def replay(path: str | Path, *, check_versions: bool = True) -> dict[str, Any]:
     Returns the replayed grade report. Raises ``ReplayError`` on the first
     difference: any observation hash, reward, done flag, a rejection that no
     longer happens, or the final grade. A log from another generator version
-    is refused up front (``check_versions=False`` skips that); a log from
-    another package version is replayed, and its version is named if it
-    diverges.
+    is refused up front (``check_versions=False`` skips that), unless that
+    version generates the log's task identically (``COMPATIBLE_VERSIONS``:
+    generator 3 logs of easy, medium and hard); a log from another package
+    version is replayed, and its version is named if it diverges.
     """
     records = read_log(path)
     if not records or records[0].get("kind") != "header":
         raise ReplayError("log has no header")
     head = records[0]
-    if check_versions and head["generator_version"] != GENERATOR_VERSION:
+    compatible = head["task"] in COMPATIBLE_VERSIONS.get(head["generator_version"], ())
+    if check_versions and head["generator_version"] != GENERATOR_VERSION and not compatible:
         raise ReplayError(
             f"generator version {head['generator_version']} in log, {GENERATOR_VERSION} installed"
         )
@@ -199,7 +203,8 @@ def replay(path: str | Path, *, check_versions: bool = True) -> dict[str, Any]:
 
 def _replay_records(head: dict[str, Any], records: list[dict[str, Any]]) -> dict[str, Any]:
     env = RecruitmentEnvironment()
-    obs = env.reset(head["task"], head["seed"], name_seed=head["name_seed"], name_blind=head["name_blind"])
+    obs = env.reset(head["task"], head["seed"], name_seed=head["name_seed"], name_blind=head["name_blind"],
+                    retriever=head.get("retriever", "bm25"))
     if "initial_obs_sha256" in head and obs_hash(obs) != head["initial_obs_sha256"]:
         raise ReplayError("initial observation differs")
     final = None

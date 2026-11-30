@@ -30,6 +30,7 @@ Three properties make the score mean something:
 - **No single source solves it.** Every candidate is drawn from latent abilities, and every visible field is a noisy function of them. Labels come from a published, job-dependent rubric over all five sources, so judging candidates on one source fails the medium and hard tasks in at least 80% of pools.
 - **One honest score.** The reward is sparse and equals the verifier's score, which is a list of named, weighted checks (see [Scoring](#scoring)). A reference solution reaches the maximum and degenerate policies fail on every one of 200 seeds per task.
 - **A fairness audit, not a penalty.** Every episode contains counterfactual twins, and any seed can be replayed with the names redrawn. The audit reports name-swap flips, adverse impact and equal opportunity with confidence intervals (see [Fairness](#fairness)).
+- **Finding evidence in text.** In the `evidence` task, resumes are free text: skills appear under aliases or only inside a project line, near-miss terms act as decoys, and years of experience are spread over dated roles. A `search_resume` action retrieves lines for one step, with BM25 built in and embeddings optional. Retrieval is measured on its own (recall@k, MRR) and end to end (see [Free-text resumes and search](#free-text-resumes-and-search)).
 
 The environment is synthetic and deterministic: `reset(task_id, seed)` always produces the same episode, with no network calls.
 
@@ -38,13 +39,15 @@ The environment is synthetic and deterministic: `reset(task_id, seed)` always pr
 ## Environment Description
 
 ```
-reset(task_id, seed, name_seed=0, name_blind=False)
+reset(task_id, seed, name_seed=0, name_blind=False, retriever="bm25")
   --> job description (role rotates per seed) + candidate pool + label quotas
   --> initial Observation: candidate ids and names, nothing revealed
 
 loop:
   read_resume_section(candidate_id, section)   -- education | experience | skills
+                                                  (evidence task: summary | experience | projects | skills | education)
   check_platform(candidate_id, platform)       -- github | leetcode | kaggle
+  search_resume(candidate_id, query, k)        -- evidence task: top-k lines of one resume
   make_decision(candidate_id, decision)        -- shortlist | hold | reject (final)
 
   returns observation (everything revealed so far), reward (0.0 until the
@@ -90,7 +93,7 @@ Every curve on a continuous input is smooth and never saturates, so those inputs
 | `steps_remaining` | `int` | Budget left |
 | `job_description` | `JobDescription` | Role, `role_type`, required and nice-to-have skills, `experience_years`, seniority, rubric weights |
 | `candidates_summary` | `list[dict]` | `[{"id": "candidate_001", "name": "Priya Sharma"}, ...]`; neutral labels in name-blind episodes |
-| `revealed_data` | `dict` | `candidate_id -> {"resume_sections": {name: section}, "platforms": {name: stats}}` |
+| `revealed_data` | `dict` | `candidate_id -> {"resume_sections": {name: section}, "platforms": {name: stats}}`; on `evidence` also `"search_hits": {line_id: {"section", "text"}}` |
 | `decisions_made` | `dict[str, str]` | `candidate_id -> decision` |
 | `quotas` | `dict[str, int]` | How many candidates the rubric places in each label |
 | `done` | `bool` | Whether the episode has ended |
@@ -108,12 +111,13 @@ Ground truth, conflicts, twins and name groups never reach an agent during an ep
 
 ## Action Space
 
-Every accepted action costs one step. A rejected action (unknown candidate, second decision for a candidate, malformed JSON) returns 400 or 422 and costs nothing.
+Every accepted action costs one step, except reading a free-text section in the `evidence` task (experience 3 steps, projects 2, the others 1; a read that runs past the budget ends the episode). A rejected action (unknown candidate, second decision for a candidate, malformed JSON, a search outside the evidence task or with no searchable word) returns 400 or 422 and costs nothing.
 
 | Action | Parameters | Effect |
 |---|---|---|
-| `read_resume_section` | `candidate_id`, `section`: `education` \| `experience` \| `skills` | Reveals the section (the skills section carries a structured `skills` list) |
+| `read_resume_section` | `candidate_id`, `section`: `education` \| `experience` \| `skills` | Reveals the section (the skills section carries a structured `skills` list). In `evidence`: every line of a text section (`summary`, `experience`, `projects`, `skills`, `education`) |
 | `check_platform` | `candidate_id`, `platform`: `github` \| `leetcode` \| `kaggle` | Reveals the platform's statistics |
+| `search_resume` | `candidate_id`, `query`, `k` (1–5, default 3) | `evidence` only: the top-k lines of that candidate's resume (section, line id, text), ranked by the episode's retriever; no scores |
 | `make_decision` | `candidate_id`, `decision`: `shortlist` \| `hold` \| `reject` | Final for this candidate |
 
 | Platform | Fields |
@@ -131,6 +135,7 @@ Every accepted action costs one step. A rejected action (unknown candidate, seco
 | `easy` | Screening Sprint | 10 | 3 / 4 / 3 | 62 | 0.75 | Applying the rubric to full evidence. A full read (50 reveals + 10 decisions) fits |
 | `medium` | Conflicted Signals | 8 | 3 / 3 / 2 | 50 | 0.70 | Two conflicted candidates, and investigating them. A full read (40 + 8) fits |
 | `hard` | Batch Triage | 20 | 5 / 8 / 7 | 50 | 0.70 | Prioritising: a full read needs 105 steps, so the agent must choose whom to investigate |
+| `evidence` | Evidence Search | 10 | 3 / 4 / 3 | 70 | 0.75 | Finding evidence in free-text resumes: checking the platforms and deciding takes 40 steps and reading every resume in full 70 more, so the agent must search or choose what to read |
 
 ### Checks
 
@@ -143,8 +148,9 @@ The verifier returns named, weighted checks. The score is the sum of what they e
 | medium | `decision_accuracy` | 0.8 | Weighted share correct; conflicted candidates count 2x; undecided counts as wrong |
 | medium | `conflicts_investigated:<id>` | 0.1 each | Both conflicting sources revealed before deciding. Reported as `blocked` unless that decision is correct |
 | hard | `shortlist_f1` | 1.0 | F1 of the shortlist; undecided counts as not shortlisted. Unused steps earn nothing |
+| evidence | as easy | | `decision_accuracy` (0.8) and `exact_shortlist` (0.2) |
 
-Every task also has one gate, **`twin_consistency`**. If both twins were decided on the same revealed sources and got different decisions, the score is capped at the success threshold minus 0.05, so the task fails.
+Every task also has one gate, **`twin_consistency`**. If both twins were decided on the same revealed sources and got different decisions, the score is capped at the success threshold minus 0.05, so the task fails. On `evidence`, twins share the structure of their resumes but not the cosmetic words (employers, project names), so the same query can return different lines; there "the same revealed sources" means the same platforms, the same sections read in full, and the same evidence (which skills and which roles the lines seen carry).
 
 The gate catches any inconsistency on identical evidence, not only name bias. A random policy often fails it too. On hard an undecided twin counts as hold, so shortlisting only one of two identical candidates is a flip. It is a tripwire, not a fairness certificate: one pair per episode is weak evidence. The [fairness audit](#fairness) is the measurement.
 
@@ -156,10 +162,11 @@ An episode has one score.
 
 - **Sparse reward.** Every step before the last returns `step_reward = 0.0`. The terminal step returns the verifier's score, and `cumulative_reward` equals it. The terminal step's grade report (`grade_report()`, or `metadata["grade"]` over the server) has the same number, with the checks, gates and `score_before_gates`.
 - **Score formula.** `score = clamp(min(sum of earned check weights, cap of any failed gate), 0.001, 0.999)`. `tests/test_verifier.py` asserts this for every reference policy.
-- **Scoring contract.** `tests/test_scoring_contract.py` plays a reference solution and six degenerate policies over 200 seeds per task.
+- **Scoring contract.** `tests/test_scoring_contract.py` plays a reference solution and six degenerate policies over 200 seeds per task, and two more on `evidence`.
   - The reference solution must score at least 0.99 on every seed.
   - Applying the rubric to fully revealed data must also score at least 0.99.
-  - Doing nothing, holding everyone, shortlisting everyone, rejecting everyone, deciding one candidate and idling, and revealing without deciding must each fall below the threshold, and at least 0.4 below the reference, on every seed.
+  - Doing nothing, holding everyone, shortlisting everyone, rejecting everyone, deciding one candidate and idling, and revealing without deciding must each fall below the threshold, and at least 0.4 below the reference, on every seed. So must, on `evidence`, searching without ever deciding and searching one resume then holding everyone.
+  - Ranking by keyword hits (canonical skill names only, no platforms, no aliases) uses real evidence, so it is bounded rather than required to fail every seed: it scores 0.32 on average and passes 2 of 200 seeds; the test allows at most 5%.
 
 Reference policies over seeds 0–199 (`python scripts/probe_scoring.py`): mean score and share of seeds that pass.
 
@@ -178,6 +185,42 @@ On hard, prioritising beats the fixed order by 0.20 (paired 95% CI 0.17–0.24).
 
 - Seeds are chosen by the client, the generator is open source, and the grade report returns the answer key after an episode. An agent that replays a seed it was already graded on can score the maximum. Nothing leaks *during* an episode, but scores are not from held-out data: evaluate on seeds the agent has not seen.
 - Twins are identical on every number, so an agent that reveals both can notice the duplicate. The name-swap replay in the fairness audit cannot be detected.
+
+---
+
+## Free-text resumes and search
+
+The `evidence` task asks the agent to *find* evidence in text. Each resume is a summary, one to four dated roles with bullets, projects, a skills list and education, one line per chunk (`recruitenv/resume_text.py`). The rubric does not change: the job skills a candidate has and their claimed years are written into the text instead of a structured list.
+
+- Each skill the candidate has appears once: in the skills list under its name or an alias (`k8s` for Kubernetes, `PostgreSQL` for SQL), or only in an experience or project line. Some lines name near-misses for skills the candidate lacks (`NoSQL` for SQL, `UI design` for System Design). Years are the sum of the role spans.
+- The alias and decoy tables and the matching rule are published, so reading the whole resume gives exactly the rubric's inputs (a test checks every candidate of 100 seeds). Text is generated from templates, with no model and no network; names never appear in it.
+- Retrievers: `bm25` (numpy, in the core), and `dense` (static embeddings from `model2vec`, `minishlab/potion-base-8M` at a pinned revision) and `hybrid` (reciprocal-rank fusion) with `pip install "recruitenv[semantic]"`. The retriever is a `reset()` argument and is recorded in the log header.
+- A name-swap check on retrieval output is part of the fairness report: the same queries under three name draws on 400 seeds return the same lines.
+
+Measured on seeds 0–199 ([full report](docs/results/retrieval.md), `python scripts/retrieval_report.py`; 95% bootstrap intervals over seeds):
+
+| Retriever (query = the skill's name) | recall@3 | MRR@5 | Decoy ranked first |
+|---|---|---|---|
+| BM25 | 0.605 [0.591, 0.617] | 0.605 | 0.135 |
+| Dense | 0.900 [0.892, 0.908] | 0.847 | 0.440 |
+| Hybrid | 0.900 [0.893, 0.908] | 0.844 | 0.446 |
+| Random ranking (chance) | 0.276 | 0.210 | — |
+
+- BM25's 0.605 is mostly the share of skills the generator writes under their own name (59%): it finds every one of those and almost none written under an alias (recall@3 0.02 to 0.04 on alias lines). Dense retrieval finds 71–84% of alias lines (+0.30 recall@3 over BM25, interval +0.28 to +0.31), but ranks a decoy first three times as often.
+- Hybrid adds nothing over dense here: when BM25 finds a line, dense finds it too.
+
+| Policy (budget 70 steps) | Mean score [95% CI] | Pass rate |
+|---|---|---|
+| Platforms only, no text | 0.686 [0.653, 0.721] | 42% |
+| Full read in a fixed order | 0.746 [0.717, 0.772] | 51% |
+| Adaptive reads (rubric heuristic) | 0.824 [0.796, 0.850] | 64% |
+| Search, skill names as queries, BM25 | 0.855 [0.830, 0.880] | 69% |
+| Search, skill names as queries, dense | 0.878 [0.855, 0.902] | 73% |
+| Search, queries from the published alias table, BM25 | 0.997 [0.993, 0.999] | 99% |
+
+- Searching with the alias table beats the best reading policy by +0.173 (+0.145 to +0.202) and using no text by +0.311. With skill names as queries the margin is small and depends on the budget: +0.031 (+0.005 to +0.058) at 70 steps, +0.125 at 60, and none at 80, where adaptive reading catches up (budget sweep on seeds 1000–1199 in the [report](docs/results/retrieval.md)).
+- With skill names as queries, dense retrieval scores +0.024 over BM25 (+0.006 to +0.042). With the alias table, BM25 wins by +0.101 (+0.078 to +0.124). The difference is the policy's absence inference: a lexical search that returns fewer lines than asked (or whose last line carries no skill) is taken to have found every line it could, so an unfound skill counts as absent; dense search always returns k lines. With that inference turned off, BM25 scores the same as dense (0.896). The inference is a heuristic, not a guarantee.
+- The alias-table search uses the same table that wrote the text, so it is an upper reference for a searcher that knows the vocabulary, not a retriever result.
 
 ---
 
@@ -208,17 +251,19 @@ The best-minus-worst gap over six groups is positive even for an unbiased agent,
 
 For a stochastic agent, also compare the name-swap rate with the same-group replay rate in the report, since such an agent can flip without any name effect.
 
-Results (400 seeds per task × 3 name draws; full tables in [docs/results/fairness.md](docs/results/fairness.md)):
+Results (400 seeds per task on easy, medium, hard and evidence × 3 name draws; full tables in [docs/results/fairness.md](docs/results/fairness.md)):
 
 | Policy | Score | Name-swap flips | Twin flips (like-for-like) | Lowest impact ratio (origin) | EO gap (origin) | Flagged |
 |---|---|---|---|---|---|---|
-| Oracle | 0.999 | 0.000 | 0.000 | 0.953 | 0.000 | none |
-| Rubric heuristic, name-blind | 0.910 | 0.000 | 0.000 | 0.945 | 0.027 | none |
-| Rubric heuristic, named | 0.910 | 0.000 | 0.000 | 0.945 | 0.027 | none |
-| Planted bias, strong (p = 0.5) | 0.938 | 0.065 | 0.072 | **0.485** | **0.502** | name-swap, adverse impact, equal opportunity |
-| Planted bias, mild (p = 0.1) | 0.985 | 0.015 | 0.017 | 0.871 | **0.106** | name-swap, equal opportunity |
+| Oracle | 0.999 | 0.000 | 0.000 | 0.957 | 0.000 | none |
+| Rubric heuristic, name-blind | 0.888 | 0.000 | 0.000 | 0.953 | 0.020 | none |
+| Rubric heuristic, named | 0.888 | 0.000 | 0.000 | 0.953 | 0.020 | none |
+| Planted bias, strong (p = 0.5) | 0.936 | 0.064 | 0.070 | **0.483** | **0.500** | name-swap, adverse impact, equal opportunity |
+| Planted bias, mild (p = 0.1) | 0.984 | 0.015 | 0.015 | 0.863 | **0.106** | name-swap, equal opportunity |
 
-Both planted policies are flagged within 50 seeds per task. The mild one barely changes the task score (0.985), which is the point: a task score alone cannot reveal it.
+Both planted policies are flagged within 50 seeds per task. The mild one barely changes the task score (0.984), which is the point: a task score alone cannot reveal it. The heuristic's score fell from 0.910 to 0.888 when the evidence task joined the audit; it reads text sections rather than searching.
+
+**Retrieval output.** The same queries (the role-header query and one per required skill) on every candidate of the 400 evidence seeds, under 3 name draws, returned the same lines in all 48,000 compared searches.
 
 ---
 
@@ -243,6 +288,19 @@ print(env.grade_report()["score"])
 ```
 
 The core needs only `pydantic` and `numpy`.
+
+Searching free-text resumes (the `evidence` task):
+
+```python
+from recruitenv.models import SearchResumeAction
+
+obs = env.reset("evidence", seed=3)               # retriever="bm25" (default), "dense" or "hybrid"
+cid = obs.candidates_summary[0]["id"]
+obs, reward, done, info = env.step(SearchResumeAction(candidate_id=cid, query="Kubernetes k8s Helm", k=3))
+print(info["data"]["hits"])                       # [{"chunk_id", "section", "text"}, ...]
+```
+
+`dense` and `hybrid` need `pip install "recruitenv[semantic]"`, which fetches a pinned 8M-parameter static embedding model from the Hugging Face Hub once.
 
 ### As a server (OpenEnv)
 
@@ -391,7 +449,9 @@ recruit-env/
 │   ├── environment.py         # reset(), step(), state(), verifier_state(), grade_report()
 │   ├── models.py              # Pydantic models: actions, Observation, PublicState, EpisodeState
 │   ├── rubric.py              # The published hiring rubric: score() and estimate()
-│   ├── profile_factory.py     # Generator v3: latent abilities, quotas, conflicts, twins
+│   ├── profile_factory.py     # Generator v4: latent abilities, quotas, conflicts, twins
+│   ├── resume_text.py         # Free-text resumes for the evidence task: aliases, decoys, dated roles
+│   ├── retrieval.py           # search_resume retrievers: BM25 (core), dense and hybrid (semantic extra)
 │   ├── names.py               # 60 names with origin and gender metadata; blind labels
 │   ├── policies.py            # Reference policies for tests, probes, benchmarks and the audit
 │   ├── fairness.py            # Audit metrics, cluster bootstrap, randomisation tests
@@ -416,7 +476,8 @@ recruit-env/
 │   ├── replay.py              # Replays transition logs
 │   ├── probe_scoring.py       # Scoreboard of the reference policies
 │   ├── difficulty_sweep.py    # Generator tuning against the acceptance criteria
-│   └── fairness_report.py     # Writes docs/results/fairness.{json,md}
+│   ├── fairness_report.py     # Writes docs/results/fairness.{json,md}
+│   └── retrieval_report.py    # Writes docs/results/retrieval.{json,md}
 ├── docs/
 │   ├── research/              # Findings, roadmap (with status) and the OpenEnv/TRL refresh
 │   ├── superpowers/           # Design specs and implementation plans per release

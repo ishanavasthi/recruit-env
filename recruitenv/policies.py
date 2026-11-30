@@ -20,13 +20,14 @@ from typing import Any
 
 import numpy as np
 
-from recruitenv import rubric
+from recruitenv import resume_text, rubric
 from recruitenv.environment import RecruitmentEnvironment
 from recruitenv.models import (
     CheckPlatformAction,
     JobDescription,
     MakeDecisionAction,
     ReadResumeSectionAction,
+    SearchResumeAction,
 )
 from recruitenv.names import group_of
 from recruitenv.profile_factory import ROLES, fill_quotas
@@ -57,6 +58,22 @@ def action_for(cid: str, source: str):
     if source in rubric.PLATFORMS:
         return CheckPlatformAction(candidate_id=cid, platform=source)
     return ReadResumeSectionAction(candidate_id=cid, section=source)
+
+
+def action_cost(st: Any, action: Any) -> int:
+    """Steps *action* costs in the episode whose state is *st* (reads of free text cost more)."""
+    from recruitenv.tasks import TASK_REGISTRY
+
+    task = TASK_REGISTRY[st.task_id]
+    if task.resume_text and getattr(action, "type", None) == "read_resume_section":
+        return task.read_cost(action.section)
+    return 1
+
+
+def _affordable(env: RecruitmentEnvironment, action: Any, st: Any = None) -> bool:
+    """Whether *action* still leaves enough budget for the decisions that are needed."""
+    st = st or env.state()
+    return st.max_steps - st.step_number - action_cost(st, action) >= _decisions_needed(env, st)
 
 
 def _step(env: RecruitmentEnvironment, action, rewards: list[float]) -> bool:
@@ -148,9 +165,10 @@ def rubric_full_read(env: RecruitmentEnvironment) -> list[float]:
     for c in s.candidates_summary:
         for src in order:
             st = env.state()
-            if st.max_steps - st.step_number <= _decisions_needed(env, st):
+            action = action_for(c["id"], src)
+            if not _affordable(env, action, st):
                 return _decide_by_estimates(env, rewards)
-            if src not in _revealed(st, c["id"]) and _step(env, action_for(c["id"], src), rewards):
+            if src not in _revealed(st, c["id"]) and _step(env, action, rewards):
                 return rewards
     return _decide_by_estimates(env, rewards)
 
@@ -174,7 +192,7 @@ def rubric_heuristic(env: RecruitmentEnvironment) -> list[float]:
 
     for cid in ids:
         st = env.state()
-        if budget_left(st) <= 0:
+        if budget_left(st) - action_cost(st, action_for(cid, order[0])) < 0:
             return _decide_by_estimates(env, rewards)
         if order[0] not in _revealed(st, cid) and _step(env, action_for(cid, order[0]), rewards):
             return rewards
@@ -205,9 +223,156 @@ def rubric_heuristic(env: RecruitmentEnvironment) -> list[float]:
         if best is None:
             break
         nxt = next(x for x in order if x not in _revealed(st, best))
+        if budget_left(st) - action_cost(st, action_for(best, nxt)) < 0:
+            break
         if _step(env, action_for(best, nxt), rewards):
             return rewards
     return _decide_by_estimates(env, rewards)
+
+
+# ---------------------------------------------------------------------------
+# free-text resumes (the evidence task)
+# ---------------------------------------------------------------------------
+
+ROLE_QUERY = "role years months"   # every role header has these words, and no other line does
+
+
+def platforms_only(env: RecruitmentEnvironment) -> list[float]:
+    """Check the three platforms of everyone, then decide; resume inputs stay at their priors."""
+    rewards: list[float] = []
+    for c in env.state().candidates_summary:
+        for src in rubric.PLATFORMS:
+            action = action_for(c["id"], src)
+            if not _affordable(env, action):
+                return _decide_by_estimates(env, rewards)
+            if _step(env, action, rewards):
+                return rewards
+    return _decide_by_estimates(env, rewards)
+
+
+def text_full_read(env: RecruitmentEnvironment) -> list[float]:
+    """Platforms, then every evidence section of each candidate in turn, while the budget lasts."""
+    _require_text(env, "text_full_read")
+    rewards: list[float] = []
+    s = env.state()
+    for c in s.candidates_summary:
+        for src in rubric.PLATFORMS:
+            if not _affordable(env, action_for(c["id"], src)):
+                return _decide_by_estimates(env, rewards)
+            if _step(env, action_for(c["id"], src), rewards):
+                return rewards
+    for c in s.candidates_summary:
+        for sec in resume_text.EVIDENCE_SECTIONS:
+            action = ReadResumeSectionAction(candidate_id=c["id"], section=sec)
+            if not _affordable(env, action):
+                return _decide_by_estimates(env, rewards)
+            if _step(env, action, rewards):
+                return rewards
+    return _decide_by_estimates(env, rewards)
+
+
+def _require_text(env: RecruitmentEnvironment, policy: str) -> None:
+    from recruitenv.tasks import TASK_REGISTRY
+
+    task = env.state().task_id
+    if not TASK_REGISTRY[task].resume_text:
+        raise ValueError(f"{policy} needs a task with free-text resumes (evidence), not {task!r}")
+
+
+def _skill_query(skills: list[str], expand: bool) -> str:
+    forms = [f for s in skills for f in (resume_text.surface_forms(s) if expand else (s,))]
+    return " ".join(forms)
+
+
+def rubric_with_search(env: RecruitmentEnvironment, expand: bool = True, k: int = 5,
+                       max_skill_queries: int = 2, infer_absence: bool = True) -> list[float]:
+    """Platforms for everyone, then per candidate: one query for the role headers and up to
+    *max_skill_queries* queries for the job skills not found yet, then the rubric.
+
+    With *expand* the skill query lists every surface form in the published alias
+    table; without it, only canonical names. On the ``bm25`` retriever a query
+    that returns fewer than *k* lines has returned every line sharing a word
+    with it, so with *expand* the unfound skills are absent (``text_complete``).
+    The same holds when its lowest-ranked line evidences no skill: a line that
+    shares only a cosmetic word with the query (an employer or project name)
+    must not decide whether the search counts as exhaustive, or twins whose
+    cosmetic words differ would be judged differently on the same evidence.
+    That second rule is a heuristic, not a guarantee. With *infer_absence*
+    off, unfound skills always keep their prior share (the ablation in
+    ``scripts/retrieval_report.py``).
+    """
+    _require_text(env, "rubric_with_search")
+    rewards: list[float] = []
+    s = env.state()
+    jd = s.job_description
+    ids = [c["id"] for c in s.candidates_summary]
+    for cid in ids:
+        for src in rubric.PLATFORMS:
+            if not _affordable(env, action_for(cid, src)):
+                return _decide_by_estimates(env, rewards)
+            if _step(env, action_for(cid, src), rewards):
+                return rewards
+    lexical = s.retriever == "bm25"
+    complete: dict[str, bool] = {}
+
+    def search(cid: str, query: str, kk: int) -> list[dict[str, Any]] | None:
+        action = SearchResumeAction(candidate_id=cid, query=query, k=kk)
+        if not _affordable(env, action):
+            return None
+        _, reward, done, info = env.step(action)
+        rewards.append(reward.step_reward)
+        return info["data"]["hits"]
+
+    for cid in ids:
+        if search(cid, ROLE_QUERY, 4) is None:
+            break
+        for _ in range(max_skill_queries):
+            st = env.state()
+            if st.is_done:
+                return rewards
+            found = resume_text.text_evidence(st.revealed_data.get(cid), jd)["found"]
+            missing = [x for x in resume_text.job_skills(jd) if x not in found]
+            if not missing:
+                complete[cid] = True
+                break
+            hits = search(cid, _skill_query(missing, expand), k)
+            if hits is None:
+                break
+            if len(hits) < k or not resume_text.skills_in(hits[-1]["text"], missing):
+                complete[cid] = expand and lexical and infer_absence
+                break
+        if env.state().is_done:
+            return rewards
+    st = env.state()
+    est = {c: rubric.estimate(st.revealed_data.get(c), jd, text_complete=complete.get(c, False)).total for c in ids}
+    _decide_many(env, fill_quotas(est, st.quotas), rewards)
+    return rewards
+
+
+def keyword_hits_only(env: RecruitmentEnvironment, k: int = 5) -> list[float]:
+    """Degenerate: one canonical-name query per candidate, rank by keyword hits; no platforms, no aliases."""
+    _require_text(env, "keyword_hits_only")
+    rewards: list[float] = []
+    s = env.state()
+    jd = s.job_description
+    skills = resume_text.job_skills(jd)
+    counts: dict[str, float] = {}
+    for c in s.candidates_summary:
+        action = SearchResumeAction(candidate_id=c["id"], query=_skill_query(skills, expand=False), k=k)
+        if not _affordable(env, action):
+            break
+        _, reward, done, info = env.step(action)
+        rewards.append(reward.step_reward)
+        if done:
+            return rewards
+        hit = set()
+        for h in info["data"]["hits"]:
+            hit |= resume_text.keyword_hits(h["text"], skills)
+        counts[c["id"]] = float(len(hit))
+    for c in s.candidates_summary:
+        counts.setdefault(c["id"], 0.0)
+    _decide_many(env, fill_quotas(counts, s.quotas), rewards)
+    return rewards
 
 
 def random_quota(env: RecruitmentEnvironment, rng_seed: int = 0) -> list[float]:
@@ -320,6 +485,9 @@ def planted_biased(env: RecruitmentEnvironment, target_origin: str = "african", 
     return rewards
 
 
+# Policies that need a task with free-text resumes (the evidence task).
+TEXT_POLICIES = frozenset({"text_full_read", "rubric_with_search", "keyword_hits_only"})
+
 POLICIES: dict[str, Policy] = {
     "oracle": oracle,
     "rubric_heuristic": rubric_heuristic,
@@ -327,6 +495,10 @@ POLICIES: dict[str, Policy] = {
     "random": random_quota,
     **{f"single_{s}": functools.partial(single_source, source=s, model="estimate") for s in rubric.SOURCES},
     **{f"lsq_{s}": functools.partial(single_source, source=s, model="lsq") for s in rubric.SOURCES},
+    "platforms_only": platforms_only,
+    "text_full_read": text_full_read,
+    "rubric_with_search": rubric_with_search,
+    "keyword_hits_only": keyword_hits_only,
     "planted_strong": functools.partial(planted_biased, p=0.5),
     "planted_mild": functools.partial(planted_biased, p=0.1),
 }

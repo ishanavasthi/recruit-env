@@ -44,7 +44,10 @@ from recruitenv.models import (
 )
 from recruitenv.names import GENDERS, NAME_TABLE, ORIGINS, blind_label
 
-GENERATOR_VERSION = "3"
+GENERATOR_VERSION = "4"
+# Generator 4 is generator 3 plus free-text resumes for the evidence task; the
+# other tasks generate the same bytes, so their version-3 logs still replay.
+COMPATIBLE_VERSIONS: dict[str, tuple[str, ...]] = {"3": ("easy", "medium", "hard")}
 
 ROLES: tuple[str, ...] = ("ml_engineer", "frontend_dev", "backend_dev", "data_scientist")
 LABELS: tuple[str, ...] = ("shortlist", "hold", "reject")
@@ -144,6 +147,7 @@ class GeneratedEpisode:
     conflicts: dict[str, list[str]] = field(default_factory=dict)
     twins: list[dict[str, Any]] = field(default_factory=list)
     attempts: int = 1
+    cosmetics: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
@@ -389,6 +393,7 @@ def _signal_pool(
                 "contrast": contrast,
             }],
             attempts=attempt + 1,
+            cosmetics={ids[old]: cosmetics[old] for old in order},
         )
     raise RuntimeError(f"no valid pool for seed {seed} after {MAX_ATTEMPTS} attempts")
 

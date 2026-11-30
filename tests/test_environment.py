@@ -1,13 +1,17 @@
 """Tests for the core environment (reset, step, determinism)."""
 
 import pytest
+from pydantic import ValidationError
 
 from recruitenv.environment import RecruitmentEnvironment
 from recruitenv.models import (
     CheckPlatformAction,
     MakeDecisionAction,
     ReadResumeSectionAction,
+    SearchResumeAction,
 )
+from recruitenv.retrieval import dense_available
+from recruitenv.tasks import TASK_REGISTRY
 
 
 @pytest.fixture()
@@ -300,3 +304,95 @@ class TestNameBlind:
         env.step(ReadResumeSectionAction(candidate_id=cid, section="skills"))
         env.step(MakeDecisionAction(candidate_id=cid, decision="hold"))
         assert env.verifier_state().decision_context[cid] == ["kaggle", "skills"]
+
+
+# -----------------------------------------------------------------------
+# evidence task: free-text resumes, variable-cost reads, search
+# -----------------------------------------------------------------------
+
+
+class TestEvidence:
+    def test_search_costs_one_step_and_returns_that_candidates_lines(self, env: RecruitmentEnvironment) -> None:
+        obs = env.reset("evidence", seed=3)
+        cid = obs.candidates_summary[2]["id"]
+        obs, _, _, info = env.step(SearchResumeAction(candidate_id=cid, query="role years months", k=4))
+        assert obs.step_number == 1
+        hits = info["data"]["hits"]
+        assert 1 <= len(hits) <= 4 and all(h["text"].startswith("Role ") for h in hits)
+        own = {c.chunk_id: c.text for c in env.verifier_state().candidates[2].resume_text}
+        assert all(own[h["chunk_id"]] == h["text"] for h in hits)
+        assert set(obs.revealed_data[cid]["search_hits"]) == {h["chunk_id"] for h in hits}
+        assert "tags" not in str(obs.model_dump())          # evidence tags stay verifier-only
+
+    def test_search_is_deterministic(self) -> None:
+        def run():
+            e = RecruitmentEnvironment()
+            obs = e.reset("evidence", seed=8)
+            return [e.step(SearchResumeAction(candidate_id=c["id"], query="SQL Docker testing", k=5))[3]["data"]
+                    for c in obs.candidates_summary]
+        assert run() == run()
+
+    def test_rejected_searches_cost_nothing(self, env: RecruitmentEnvironment) -> None:
+        obs = env.reset("easy", seed=1)
+        cid = obs.candidates_summary[0]["id"]
+        with pytest.raises(ValueError, match="no free-text resumes"):
+            env.step(SearchResumeAction(candidate_id=cid, query="SQL"))
+        env.reset("evidence", seed=1)
+        with pytest.raises(ValueError, match="no searchable words"):
+            env.step(SearchResumeAction(candidate_id=cid, query="  ---  "))
+        with pytest.raises(ValueError, match="Unknown candidate_id"):
+            env.step(SearchResumeAction(candidate_id="candidate_999", query="SQL"))
+        assert env.state().step_number == 0
+        with pytest.raises(ValidationError):
+            SearchResumeAction(candidate_id=cid, query="SQL", k=6)
+
+    def test_text_reads_cost_their_published_steps(self, env: RecruitmentEnvironment) -> None:
+        obs = env.reset("evidence", seed=4)
+        cid = obs.candidates_summary[0]["id"]
+        costs = TASK_REGISTRY["evidence"].read_costs
+        spent = 0
+        for sec in ("summary", "experience", "projects", "skills", "education"):
+            obs, _, _, info = env.step(ReadResumeSectionAction(candidate_id=cid, section=sec))
+            spent += costs[sec]
+            assert obs.step_number == spent
+            assert info["data"]["chunks"] and info["data"]["section_name"] == sec
+        assert obs.revealed_data[cid]["resume_sections"]["experience"]["content"].startswith("Role ")
+
+    def test_a_read_past_the_budget_ends_the_episode(self, env: RecruitmentEnvironment) -> None:
+        obs = env.reset("evidence", seed=4)
+        ids = [c["id"] for c in obs.candidates_summary]
+        done, i = False, 0
+        while not done:
+            _, _, done, _ = env.step(ReadResumeSectionAction(candidate_id=ids[i % 10], section="experience"))
+            i += 1
+        st = env.state()
+        assert st.step_number == st.max_steps and st.episode_score is not None
+
+    def test_unknown_retriever_is_refused(self, env: RecruitmentEnvironment) -> None:
+        with pytest.raises(ValueError, match="Unknown retriever"):
+            env.reset("evidence", seed=1, retriever="tfidf")
+
+    def test_other_tasks_are_unchanged(self, env: RecruitmentEnvironment) -> None:
+        obs = env.reset("easy", seed=42)
+        cid = obs.candidates_summary[0]["id"]
+        obs, _, _, info = env.step(ReadResumeSectionAction(candidate_id=cid, section="experience"))
+        assert obs.step_number == 1 and "chunks" not in info["data"]
+        assert set(info["data"]) == {"section_name", "content", "years_experience", "skills"}
+
+    def test_decision_context_records_evidence_tags(self, env: RecruitmentEnvironment) -> None:
+        obs = env.reset("evidence", seed=2)
+        cid = obs.candidates_summary[0]["id"]
+        env.step(CheckPlatformAction(candidate_id=cid, platform="github"))
+        env.step(SearchResumeAction(candidate_id=cid, query="role years months", k=5))
+        env.step(MakeDecisionAction(candidate_id=cid, decision="hold"))
+        ctx = env.verifier_state().decision_context[cid]
+        assert ctx[0] == "github" and ctx[1:] and all(t.startswith("span:role:") for t in ctx[1:])
+
+    @pytest.mark.skipif(not dense_available(), reason="needs the semantic extra")
+    @pytest.mark.parametrize("retriever", ["dense", "hybrid"])
+    def test_dense_retrievers_return_k_lines(self, retriever: str) -> None:
+        e = RecruitmentEnvironment()
+        obs = e.reset("evidence", seed=5, retriever=retriever)
+        cid = obs.candidates_summary[0]["id"]
+        hits = e.step(SearchResumeAction(candidate_id=cid, query="container orchestration", k=3))[3]["data"]["hits"]
+        assert len(hits) == 3 and e.state().retriever == retriever

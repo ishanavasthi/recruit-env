@@ -72,3 +72,22 @@ def test_reset_starts_fresh():
     assert env.done and env.get_reward() > 0
     env.reset(task="easy", seed=2)
     assert not env.done and env.reward == 0.0
+
+
+def test_text_tool_env_adds_search_only():
+    from recruitenv.tools import RecruitTextToolEnv
+
+    env = RecruitTextToolEnv()
+    public = {n for n, m in inspect.getmembers(env, inspect.ismethod) if not n.startswith("_")}
+    assert public - {"reset", "get_reward"} == TOOLS | {"search_resume"}
+    for name in ("search_resume", "read_resume"):
+        doc = getattr(env, name).__doc__ or ""
+        assert "Args:" in doc and "Returns:" in doc
+    intro = env.reset(seed=6)
+    assert "free text" in intro and "Step budget: 70" in intro
+    cid = "candidate_001"
+    out = env.search_resume(cid, "role years months", 4)
+    assert out.startswith('{"query"') and "Steps remaining: 69" in out
+    with pytest.raises(ValueError):
+        env.search_resume(cid, "...", 3)
+    assert 0.0 <= env.get_reward() <= 1.0

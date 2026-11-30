@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "recruitenv"
-version = "4.0.0"
+version = "4.1.0"
 description = "RL environment and benchmark for candidate pipeline triage, with a counterfactual fairness audit"
 readme = "README.md"
 license = "MIT"
@@ -17,6 +17,8 @@ dependencies = [
 [project.optional-dependencies]
 # OpenEnv server and typed client (the Space runs this)
 openenv = ["openenv>=0.14,<0.15", "uvicorn"]
+# Dense and hybrid retrieval for search_resume (evidence task): static embeddings, no torch
+semantic = ["model2vec==0.11.0", "huggingface_hub>=0.30"]
 # Model-backed agents: inference.py, baseline/run_baseline.py, scripts/run_benchmark.py
 agents = ["openai", "python-dotenv"]
 dev = ["pytest", "httpx", "websockets"]

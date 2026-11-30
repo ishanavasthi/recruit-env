@@ -1,17 +1,37 @@
 # Changelog
 
-## Unreleased
+## Unreleased (4.1.0)
 
-Roadmap Phase 5, the reward curve and a supervised warm-up (part of #12). The `recruitenv` package is unchanged. Designs: [reward curve](docs/superpowers/specs/2026-11-27-reward-curve-design.md), [warm start](docs/superpowers/specs/2026-11-27-warm-start-design.md).
+Two strands: free-text resumes and a retrieval tool (#18), which changes the package to 4.1.0; and Roadmap Phase 5 training results (part of #12), which do not.
 
-### Training results
+### Free-text resumes and a retrieval tool (#18)
+
+- New task **`evidence`** (Evidence Search): 10 candidates, quotas 3/4/3, budget 70, scored like easy. Resumes are free text (`recruitenv/resume_text.py`): each job skill a candidate has is written once, under its name or a published alias, in the skills list or only in an experience or project line; near-miss decoys name skills the candidate lacks; years of experience are the sum of dated roles. Generated from templates from the seed, no model, no network, no names. Reading the whole resume with the published matching rule gives exactly the rubric's inputs.
+- New action **`search_resume(candidate_id, query, k)`**: the top-k lines of one resume for one step, without scores. Rejected without cost outside `evidence`, with no searchable word, or with `k` outside 1–5. In the core, the OpenEnv adapter and server schema, and `recruitenv.tools.RecruitTextToolEnv` (a subclass, so the tool list of the other tasks is unchanged).
+- Retrievers (`recruitenv/retrieval.py`), chosen with `reset(..., retriever=...)` and recorded in the log header: `bm25` (numpy, in the core), `dense` and `hybrid` with the new `semantic` extra (`model2vec==0.11.0`, `minishlab/potion-base-8M` at revision `bf8b056`).
+- On `evidence`, reading a section costs steps by its usual length (experience 3, projects 2, others 1). `rubric.estimate` reads text records: an unfound skill takes its prior share until every evidence section is read (or the caller says the search was exhaustive), and claimed years are known once every role header is seen.
+- Reference policies `platforms_only`, `text_full_read`, `rubric_with_search` and `keyword_hits_only`; budget checks in the existing policies account for multi-step reads.
+- Twin gate on `evidence` compares the platforms and evidence tags revealed rather than the lines, since twins' lines differ in cosmetic words. `fairness.retrieval_name_swap` checks that search results do not change when names are redrawn; the fairness report runs it and now audits `evidence` too.
+- Scoring contract on `evidence`: every existing degenerate policy plus searching without deciding and searching one resume then holding everyone fail on every seed by at least 0.4. Ranking by keyword hits alone passes 2 of 200 seeds and is bounded at 5%.
+- Generator version 4. Easy, medium and hard generate the same bytes as version 3, so version-3 logs of those tasks still replay (`COMPATIBLE_VERSIONS`); the 120 committed logs do.
+
+### Retrieval results
+
+- [docs/results/retrieval.md](docs/results/retrieval.md), seeds 0–199. Skill-name queries: recall@3 0.605 BM25, 0.900 dense, 0.900 hybrid; dense finds 71–84% of alias-written evidence that BM25 misses, and ranks a decoy first 44% of the time against 14%.
+- Task score at budget 70: no text 0.686, best reading policy 0.824, search with skill names 0.855 (BM25) and 0.878 (dense), search with the published alias table 0.997. Search with the alias table beats reading at budgets 60–80 (+0.173 at 70); search with skill names beats it at 60 and 70 (+0.031 at 70, interval +0.005 to +0.058) but not at 80. Dense beats BM25 with skill names (+0.024, +0.006 to +0.042); BM25 beats dense with the alias table (+0.101, +0.078 to +0.124), entirely through the search policy's absence inference (without it, both score 0.896).
+
+### Training (Roadmap Phase 5, part of #12)
+
+The reward curve and a supervised warm-up; these do not change the `recruitenv` package. Designs: [reward curve](docs/superpowers/specs/2026-11-27-reward-curve-design.md), [warm start](docs/superpowers/specs/2026-11-27-warm-start-design.md).
+
+#### Training results
 
 - First GRPO reward curve: Qwen2.5-0.5B-Instruct on easy, 168 steps on a free Kaggle T4. Training reward rose from 0.06 to 0.33, close to the 0.369 of shortlisting everyone blind (every 20-step window below it); by the end the model made no accepted reveal calls. Write-up, plot and raw outputs: [docs/results/training.md](docs/results/training.md).
 - The run-1 write-up now states what its limits allowed: a full read is about 6,000 completion tokens, the run allowed 2,560, and a rubric heuristic limited to the ~18 reveals that fit scores about 0.5.
 - Second run: SFT of the same model on 1,000 demonstrations that read every source, then greedy evaluation on held-out seeds 0–96 / 0–91. Every episode makes 50 accepted reveal calls (in the six kept transcripts, all 50 distinct sources) and decides everyone, but labels are at chance (3.5 of 10 correct), so the score is 0.27, below shortlisting everyone (0.369). A variant whose demonstrations write the rubric ranking before deciding shows no detected difference (+0.003, 95% CI −0.040 to +0.046); its written rankings do not follow the evidence.
 - GRPO timing pilot from the SFT model, on Kaggle's two T4s: about 138 s a step with 4 rollouts and 225 s with 8 (about 90% rollouts), peak 5.8–6.7 GB, with rollouts that keep the full-read protocol on most steps. The earlier 21-minute step came from a model that never ended its turns, without the attention fix. Logs: `docs/results/training/run-2026-11-28-grpo-from-sft/`.
 
-### Training tools
+#### Training tools
 
 - `examples/train_grpo.py`:
   - `--precision auto` picks bf16 only on compute capability 8.0+ (`torch` reports bf16 as supported on a T4, which has no native bf16) and fp32 otherwise.

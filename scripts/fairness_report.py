@@ -17,6 +17,9 @@ Audited policies:
 - ``planted_strong`` / ``planted_mild``: oracle decisions, but a shortlisted
   candidate with a name from the target group is downgraded to hold with
   probability 0.5 / 0.1. Deliberately biased controls that the audit must catch.
+
+With the ``evidence`` task in ``--tasks`` it also runs the name-swap check on
+retrieval output (``fairness.retrieval_name_swap``).
 """
 
 from __future__ import annotations
@@ -33,7 +36,7 @@ sys.path.insert(0, ".")
 
 from recruitenv import fairness  # noqa: E402
 
-TASKS = ("easy", "medium", "hard")
+TASKS = ("easy", "medium", "hard", "evidence")
 TARGET_ORIGIN = "african"
 POLICIES: list[tuple[str, str, bool]] = [
     # (label, policy key, name_blind)
@@ -136,6 +139,14 @@ def to_markdown(result: dict[str, Any]) -> str:
     lines.append("|---" * (len(cells) + 1) + "|")
     for label, a in result["intersectional"].items():
         lines.append(f"| {label} | " + " | ".join(f"{a[c]['rate']:.3f}" if c in a else "—" for c in cells) + " |")
+    r = result.get("retrieval_name_swap")
+    if r:
+        lines += ["", "## Name-swap check on retrieval output (evidence task)", "",
+                  f"The same queries (the role-header query and one per required skill, top 3) on every "
+                  f"candidate of seeds 0–{r['seeds'] - 1}, under {r['name_draws']} name draws, retriever "
+                  f"`{r['retriever']}`: {r['changed']} of {r['searches_compared']} searches returned different "
+                  f"lines from the first draw. Names never enter the index; this checks that nothing drawn "
+                  f"with the names does either."]
     lines += ["", "The in-episode twin gate is a tripwire, not a measurement: one pair per episode "
               "cannot certify an agent fair. These aggregate numbers are the measurement.", ""]
     return "\n".join(lines)
@@ -169,6 +180,8 @@ def main() -> None:
         },
         "intersectional": {label: fairness.intersectional_rates(recs) for label, recs in records.items()},
     }
+    if "evidence" in args.tasks:
+        result["retrieval_name_swap"] = fairness.retrieval_name_swap(range(args.seeds), range(args.name_seeds))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "fairness.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")

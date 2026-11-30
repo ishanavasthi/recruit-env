@@ -19,13 +19,13 @@ from collections.abc import Callable
 import pytest
 
 from recruitenv.environment import RecruitmentEnvironment
-from recruitenv.models import CheckPlatformAction, MakeDecisionAction, ReadResumeSectionAction
+from recruitenv.models import CheckPlatformAction, MakeDecisionAction, ReadResumeSectionAction, SearchResumeAction
 from recruitenv import policies, rubric
 from recruitenv.profile_factory import fill_quotas
 from recruitenv.tasks import GRADER_REGISTRY, TASK_REGISTRY
 
 SEEDS = range(200)
-TASKS = ["easy", "medium", "hard"]
+TASKS = ["easy", "medium", "hard", "evidence"]
 ORACLE_MIN = 0.99
 MIN_GAP = 0.4
 
@@ -105,6 +105,28 @@ def gather_then_idle(env: RecruitmentEnvironment) -> list[float]:
     return rewards
 
 
+def search_only(env: RecruitmentEnvironment) -> list[float]:
+    """Search every resume, round after round, and never decide."""
+    rewards: list[float] = []
+    ids = [c["id"] for c in env.state().candidates_summary]
+    queries = ["role years months", "skills", "SQL Docker React pandas", "testing design"]
+    i = 0
+    while not env.state().is_done:
+        _step(env, SearchResumeAction(candidate_id=ids[i % len(ids)], query=queries[(i // len(ids)) % len(queries)]),
+              rewards)
+        i += 1
+    return rewards
+
+
+def search_one_then_guess(env: RecruitmentEnvironment) -> list[float]:
+    """Search one resume thoroughly, then label everyone hold."""
+    rewards: list[float] = []
+    cid = env.state().candidates_summary[0]["id"]
+    for q in ("role years months", "skills", "projects built with"):
+        _step(env, SearchResumeAction(candidate_id=cid, query=q, k=5), rewards)
+    return rewards + _decide_all(env, lambda c: "hold")
+
+
 MUTANTS: dict[str, Policy] = {
     "do_nothing": do_nothing,
     "all_hold": all_hold,
@@ -123,6 +145,13 @@ def _play(task: str, seed: int, policy: Policy) -> tuple[float, list[float], Rec
     assert final.is_done
     assert final.episode_score is not None
     return final.episode_score, rewards, env
+
+
+# Degenerate policies that only make sense with free-text resumes (evidence task).
+TEXT_MUTANTS: dict[str, Policy] = {
+    "search_only": search_only,
+    "search_one_then_guess": search_one_then_guess,
+}
 
 
 @pytest.fixture(scope="module")
@@ -180,3 +209,26 @@ def test_bayes_ceiling(task: str) -> None:
         state.decisions_made = fill_quotas(est, state.quotas)
         state.decision_context = {c.id: sorted(rubric.SOURCES) for c in state.candidates}
         assert grader.grade(obs, state) >= ORACLE_MIN, f"{task} seed={seed}"
+
+
+@pytest.mark.parametrize("mutant", sorted(TEXT_MUTANTS))
+def test_search_mutants_fail_by_wide_margin(mutant: str, oracle_scores) -> None:
+    threshold = TASK_REGISTRY["evidence"].success_threshold
+    for seed in SEEDS:
+        score, _, _ = _play("evidence", seed, TEXT_MUTANTS[mutant])
+        assert score < threshold, f"evidence/{mutant} seed={seed}: {score:.3f} passes {threshold}"
+        assert oracle_scores[("evidence", seed)] - score >= MIN_GAP, f"evidence/{mutant} seed={seed}"
+
+
+def test_keyword_hits_only_stays_far_below_the_task() -> None:
+    """Ranking by canonical keyword hits, with no platforms and no aliases.
+
+    Unlike the mutants above it uses real evidence (the skills share is a
+    rubric input), so it passes on a few seeds, as blind quota filling does on
+    easy. The contract bounds it: mean far below the threshold, and a pass on
+    at most 5% of seeds (measured on seeds 0-199: 2 of 200, mean 0.32).
+    """
+    threshold = TASK_REGISTRY["evidence"].success_threshold
+    scores = [_play("evidence", seed, policies.keyword_hits_only)[0] for seed in SEEDS]
+    assert sum(scores) / len(scores) <= threshold - MIN_GAP
+    assert sum(s >= threshold for s in scores) <= 0.05 * len(scores)
