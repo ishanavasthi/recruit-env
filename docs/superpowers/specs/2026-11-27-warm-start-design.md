@@ -57,8 +57,20 @@ Result (`docs/results/training.md`, "GRPO timing pilot"):
 - The rollouts kept the full-read protocol on most steps; the 4-rollout arm drifted on its last two.
 - At the measured rate, and if episodes stay this length, a full GRPO run of about 1,000 training episodes would fit in one free Kaggle session.
 
+## Follow-up: full GRPO run (2026-11-30)
+
+Approved by the owner after the pilot ("go ahead"): one free Kaggle session.
+
+15. **GRPO from the given SFT model, then the same evaluation (builder).** `warm_start.py pipeline --sft-model` skips SFT; the evaluation is kept to `--eval-minutes` plus 10 minutes. The model is saved every 20 steps and after a training error, and the evaluation uses whatever was saved, so a crash still yields an evaluated model. Constant learning rate, because a wall-clock stop would cut a linear decay short. TRL and transformers pinned to the versions of every recorded run.
+16. **Second arm: learning rate, not temperature (delegate, from a probe).** Sampled CPU episodes from the SFT model broke the protocol above temperature 1.0 (1 of 3 complete at 1.2, none at 1.35, 1.5 or 2.0), so the arms were 1e-6 (the pilot's) and 3e-6, both at 1.0 with 4 rollouts.
+17. **Evaluation asks for the generation cache (builder).** The saved models have `use_cache=False`; seed 0 of the SFT model gives the same episode with the cache.
+
+Result (`docs/results/training.md`, "Run 3"):
+- Neither arm learned: training reward flat over 191 steps (1e-6) and 60 steps (3e-6).
+- Held-out score: 0.226 at 1e-6 against the SFT model's 0.267 (paired −0.037, interval −0.069 to −0.005), because the model began deciding one candidate twice and skipping another and read less; labels did not improve. 0.001 at 3e-6, where the protocol collapsed.
+
 ## Not done
 
-- A full GRPO run after SFT, and its held-out evaluation (at the pilot's rate it would fit on a T4).
+- GRPO with a denser reward (per decision, or penalising repeated and malformed calls).
 - A larger model.
 - Medium and hard.

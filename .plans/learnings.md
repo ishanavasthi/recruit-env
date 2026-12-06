@@ -2,6 +2,18 @@
 
 Newest first.
 
+## 2026-11-30: full GRPO from the warm-up model does not learn the labels
+
+- **What:** about 7.4 hours of GRPO per arm on a Kaggle T4 from run 2's SFT model, learning rates 1e-6 (191 steps) and 3e-6 (60 steps), then run 2's held-out evaluation. Training reward stayed flat in both. At 1e-6 the held-out score fell from 0.267 to 0.226: 94 of 100 episodes decided one candidate twice and skipped another, and reading turns went missing; labels did not improve. At 3e-6 the protocol collapsed (completions to the length limit, no decisions).
+- **Why:** the timing pilot said a full run fits a free session; this was that run.
+- **Gotchas:**
+  - Probe sampling settings before spending a GPU arm on them. A few CPU episodes showed temperatures above 1.0 breaking the protocol, so the second arm changed the learning rate instead.
+  - Save the model during training and evaluate whatever was saved: a run that crashes or is killed otherwise yields nothing to evaluate. Both arms here finished, but the 3e-6 steps slowed fivefold as completions grew, which a step-count budget would not have survived.
+  - With a constant learning rate and a wall-clock stop, the schedule does not depend on how many steps fit; a linear decay to `max_steps` does.
+  - `pgrep -f` in a wait loop matches the loop itself; wait on the process instead.
+  - A plot script written for one experiment mislabelled the next one's arms (both "plain SFT", "8 rollouts"). Label from the run's own records.
+- **Takeaway:** with a sparse episode score over 60 tool calls and near-zero entropy, GRPO's updates reached the protocol before the labels. The next attempt needs a denser signal (per-decision reward, or a penalty for repeated and malformed calls).
+
 ## 2026-11-30: free-text resumes and search (#18)
 
 - **What:** an `evidence` task where skills and years are written into free-text resumes (aliases, project-only mentions, decoys, dated roles) and a `search_resume` action. On seeds 0–199, search beats every reading policy, dense retrieval finds alias-written evidence BM25 misses (recall@3 0.900 against 0.605), and with the published alias table BM25 wins end to end (0.997 against 0.896 dense) because a short lexical result list proves absence.

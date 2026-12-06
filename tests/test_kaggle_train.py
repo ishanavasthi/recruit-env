@@ -68,6 +68,11 @@ def test_build_runs_the_warm_start_pipeline(tmp_path):
         kaggle_train.build("x", "o", "abc", [], tmp_path, script="other.py")
 
 
+def test_grpo_args_survive_the_arm_split():
+    name, extra = kaggle_train.parse_arm("t10=\"--grpo-args=--temperature 1.0 --save-every 20\"")
+    assert (name, extra) == ("t10", ["--grpo-args=--temperature 1.0 --save-every 20"])
+
+
 def test_kernel_source_input_paths_and_hard_limit(tmp_path):
     import subprocess
 
